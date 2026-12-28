@@ -111,6 +111,9 @@ const LK = {'比較':[{i:1,t:'拆款',n:'拆款',c:'--s1'},{i:3,t:'商業本票 
 const SELM = Object.fromEntries(Object.entries(LK).map(([k,L])=>[k, new Set(L.map(x=>String(x.i)))])); let KM = '比較';
 buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2k', Object.keys(LK).map(k=>[k]));
 const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
+// monthly rows [month, ...] of the months the chosen range touches; the current month comes out weeks later, so a short range shows the latest one there is
+const inRange = all => { const R = Desk.rangeDays(), m = d => d.slice(0,7), upTo = R.length ? all.filter(r=>r[0]<=m(R[R.length-1])) : [], hit = upTo.filter(r=>r[0]>=m(R[0])), rows = hit.length ? hit : upTo.slice(-1), n = rows.length;
+  return {rows, note: !n ? '這段期間沒有資料。' : !hit.length ? `所選區間的月份還沒公布，改顯示最近一個月：${rows[0][0]}。` : n===1 ? `月資料，${rows[0][0]}。` : `月資料，${rows[0][0]} 至 ${rows[n-1][0]}。`}; };
 const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${a} 漲跌 bp`;   // a phone has the months in the line above the chart
    };
 const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
@@ -220,13 +223,13 @@ function t6(){
   fold('tb6x', [{k:'d',t:'日期',l:1},{k:'v',t:'收盤匯率',u:'元',f:v=>fN(v,3),em:1},{k:'c',t:'較前日',u:'元',f:v=>fChg(v,3)},{k:'y',t:'成交金額',u:'億美元',f:v=>f2(v)}], T.filter(d=>val('fx',d)!=null).map(d=>{ const i = IX[d], v = val('fx',d), p = i>0 ? S.fx[i-1] : null; return {d, v, c:p==null ? null : v-p, y:val('fv',d)}; }), {sort:'d', empty:'這段期間沒有資料'});
   const f = D.fwd[0], N = ['10','30','60','90','120','150','180'], s = f && val('fx', f[0]); if(f){ $('n6f').textContent = `銀行對顧客報價，${f[0]}（央行每月公布一次，不隨資料日期變動）。換匯點＝買賣中價－當日即期收盤 ${fN(s,3)}。單位：元。`;
     table($('tb6f'), [{k:'t',t:'天期',l:1},{k:'b',t:'買入',f:v=>fN(v,3)},{k:'a',t:'賣出',f:v=>fN(v,3)},{k:'p',t:'換匯點',f:v=>fN(v,3)}], N.map((t,i)=>{ const b = f[1+2*i], a = f[2+2*i], ok = b!=null && a!=null && a-b>=.06 && a-b<=.3; return {t:t+'天', b:ok ? b : null, a:ok ? a : null, p:ok && s!=null ? (a+b)/2-s : null}; }), {noSort:true}); }
-  { const m = Desk.monthsBack(day, 36).slice(0,7), V = D.fxvol.filter(r=>r[0]>m && r[0]<=day.slice(0,7)).map(r=>({m:r[0], u:r[3], p:r[4], a:r[2]*r[3]/r[1], t:r[1], ta:r[2], s:r[5], w:r[6], f:r[7]})), f1 = v => v==null ? '–' : v.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1});
+  { const Q = inRange(D.fxvol), V = Q.rows.map(r=>({m:r[0], u:r[3], p:r[4], a:r[2]*r[3]/r[1], t:r[1], ta:r[2], s:r[5], w:r[6], f:r[7]})), f1 = v => v==null ? '–' : v.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1});
     chart('c6q', {type:'bar', data:{labels:V.map(r=>r.m), datasets:[{label:'美元兌台幣日均', backgroundColor:css('--s1'), data:V.map(r=>Math.round(r.a*10)/10)}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {});
-    chartNote('c6q', V.length ? `月資料，${V[0].m} 至 ${V[V.length-1].m}，固定列出近 3 年。` : '這段期間沒有資料。');
+    chartNote('c6q', Q.note);
     fold('tb6q', [{k:'m',t:'月份',l:1},{k:'a',t:'美元兌台幣日均',u:'推算',f:f1,em:1},{k:'u',t:'美元兌台幣',u:'全月',f:f1},{k:'p',t:'占比',u:'%',f:f1},{k:'ta',t:'全體日均',f:f1},{k:'t',t:'全體',u:'全月',f:f1},{k:'s',t:'即期',u:'全月',f:f1},{k:'w',t:'換匯',u:'全月',f:f1},{k:'f',t:'遠期',u:'全月',f:f1}], V, {sort:'m', empty:'這段期間沒有資料'}); }
-  const m0 = Desk.monthsBack(day, 24).slice(0,7), I = D.fini.filter(r=>r[0]>m0 && r[0]<=day.slice(0,7)), W = D.swap.filter(r=>r[0]>Desk.monthsBack(day,36).slice(0,7) && r[0]<=day.slice(0,7));
+  const F = inRange(D.fini), I = F.rows, W = D.swap.filter(r=>r[0]>Desk.monthsBack(day,36).slice(0,7) && r[0]<=day.slice(0,7));
   chart('c6i', {type:'bar', data:{labels:I.map(r=>r[0]), datasets:[{label:'淨匯入', backgroundColor:css('--s1'), data:I.map(r=>r[3])}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {});
-  chartNote('c6i', I.length ? `月資料，${I[0][0]} 至 ${I[I.length-1][0]}，固定列出近 2 年。` : '這段期間沒有資料。');
+  chartNote('c6i', F.note);
   fold('tb6i', [{k:'0',t:'月份',l:1},{k:'3',t:'淨匯入合計',u:'億美元',f:v=>fChg(v,2),em:1},{k:'1',t:'外資',u:'億美元',f:v=>fChg(v,2)},{k:'2',t:'陸資',u:'億美元',f:v=>fChg(v,2)},{k:'y',t:'今年以來',u:'億美元',f:v=>fChg(v,2)},{k:'4',t:'累計匯入',u:'億美元',f:v=>f2(v)}], I.map(r=>{ const Y = D.fini.filter(x=>x[0].slice(0,4)===r[0].slice(0,4) && x[0]<=r[0]); return {...r, y:Y[0][0].endsWith('-01') ? Y.reduce((s,x)=>s+x[3],0) : null}; }), {sort:'0'});
   const one = (id,i,t,c) => { chart(id, {type:'line', data:{labels:W.map(r=>r[0]), datasets:[xy(W,i,c,t)]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:2, unit:'億美元'}}); chartNote(id, W.length ? `月底餘額，${W[0][0]} 至 ${W[W.length-1][0]}，固定列出近 3 年。` : '這段期間沒有資料。'); }; one('c6s',1,'換匯餘額','--s1'); one('c6c',2,'外幣拆款餘額','--s2');
   table($('tb6v'), [{k:'0',t:'季度',l:1,f:v=>esc(v.replace('Q',' 年第 '))+' 季'},{k:'1',t:'淨買匯',u:'億美元',f:v=>fChg(v,2)}], D.interv.slice().reverse().map(r=>({...r})), {noSort:true});
