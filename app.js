@@ -34,12 +34,12 @@ function band(k, day){ const s = Desk.monthsBack(day,12), v = D.days.map((d,i)=>
 const buttons = (id, L) => { $(id).innerHTML = L.map(([v,t])=>`<button type="button" data-v="${v}">${t||v}</button>`).join(''); };
 const pct = (k,t,f=p4) => ({k, t, u:'%', f});
 const xy = (rows, i, c, l) => ({label:l, data:rows.map(r=>r[i]), borderColor:css(c)});
-const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
+const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c), ...(x.dash ? {borderDash:[5,4]} : {})}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
 // the highest and lowest of each line stand on the chart, the latest at the line end (beside the name when there are several).
 // While one line is picked in the table beside the chart, only that line keeps its tags
 const marks = d => ({id:'marks', afterDatasetsDraw(ch){
   const {ctx, chartArea:a} = ch;
-  const L = ch.data.datasets.map((q,k)=>({q, P:ch.getDatasetMeta(k).data.map((e,i)=>({...e.getProps(['x','y'], true), v:q.data[i]})).filter(p=>p.v!=null && Number.isFinite(p.v))})).filter(x=>x.P.length); if(!L.length) return;
+  const L = ch.data.datasets.map((q,k)=>({q, P:ch.getDatasetMeta(k).data.map((e,i)=>({...e.getProps(['x','y'], true), v:q.data[i]})).filter(p=>p.v!=null && Number.isFinite(p.v))})).filter(x=>x.P.length); if(!L.length || L.length > 7 && ch.$hl==null) return;   // too many lines for tags: only the picked one
   const all = L.flatMap(x=>x.P), used = [];
   ctx.save(); ctx.font = '600 12px "IBM Plex Sans Condensed","IBM Plex Sans","PingFang TC","Microsoft JhengHei",sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
   const put = [], ask = [];   // highest figures from the top line down, then lowest from the bottom line up: neighbours then make room for each other
@@ -137,7 +137,8 @@ function quoteTable(el, noteEl, c, item){
   return {R, T};
 }
 const SELT = new Set(['p','s']); buttons('seg3s', [['p','TAIBIR 01 初級'],['s','TAIBIR 02 次級']]);
-let K3 = '30', Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
+const SEL3 = new Set(['30']), C3 = {'10':'--c-mkt-o','30':'--s1','60':'--c-iss','90':'--s2','180':'--s3','360':'--s4'};
+let Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
 buttons('seg3t', ['10','30','60','90','180','360'].map(t=>[t,t+'天'])); buttons('seg3q', ['pri_cp2','bill_buy','bill_sell','bill_rp','bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg3h', Object.keys(HT).map(t=>[t,t+'天']));
 const quoteTrend = (id, q, sel, T) => { const end = T[T.length-1], newest = end===D.days[D.days.length-1], L = (q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end)); chart(id, {type:'line', data:{labels:L.map(r=>r[0]), datasets:Object.keys(HT).filter(t=>sel.has(t)).map(t=>xy(L, D.QT.indexOf(t)+1, HT[t], t+'天'))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}}); return L; };
 // Mega Bills' quotes for TAIBIR: [day, time, first issue x 9, buying x 9, selling x 9]
@@ -152,8 +153,11 @@ function mbCard(T, day){
   if(!few) chart('c3b', {type:'line', data:{labels:G.map(x=>x[0]), datasets:Object.keys(HT).filter(t=>SELB.has(t)).map(t=>({label:t+'天', data:G.map(x=>mbv(x, KB, TT.indexOf(t))), borderColor:css(HT[t])}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:KB==='mid' ? 4 : 3, unit:'%', head:'天期'}});
 }
 function t3(){
-  seg('seg3t', K3, v=>{ K3 = v; t3(); }); seg('seg3s', SELT, t3); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); const T = Desk.trendDays(), day = Desk.day();
-  trend('c3', [{k:'p'+K3,t:`01 初級 ${K3}天`,c:'--s1'},{k:'s'+K3,t:`02 次級 ${K3}天`,c:'--s2'}].filter(x=>SELT.has(x.k[0])), T);
+  seg('seg3t', SEL3, t3); seg('seg3s', SELT, t3); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); const T = Desk.trendDays(), day = Desk.day();
+  // one tenor: a colour for each market; several: a colour for each tenor, and 02 dashed when both markets are shown
+  const Z = Object.keys(C3).filter(t=>SEL3.has(t)), many = Z.length > 1, two = SELT.size > 1;
+  trend('c3', Z.flatMap(t=>[{k:'p'+t, t:many ? `01 ${t}天` : `01 初級 ${t}天`, c:many ? C3[t] : '--s1'},{k:'s'+t, t:many ? `02 ${t}天` : `02 次級 ${t}天`, c:many ? C3[t] : '--s2', dash:many && two}]).filter(x=>SELT.has(x.k[0])), T);
+  $('n3t').hidden = !(many && two);
   const row = (n,p) => { const o = {n}; TT.forEach(t=>o[t] = p(t)); return o; }, A = k => at(k,day);
   table($('tb3'), [{k:'n',t:`項目`,l:1,fx:1}].concat(TT.map(t=>({k:t, t:t+'天', f:(v,r)=>r.n.startsWith('漲跌') ? fChg(v,2) : r.n.includes('bp') ? (v>0 ? '+' : '')+f2(v,2) : p4(v)}))), [row('01 初級 %',t=>A('p'+t).v), row('漲跌 bp',t=>{ const a = A('p'+t); return toBp(a.v-a.p); }), row('02 次級 %',t=>A('s'+t).v), row('漲跌 bp',t=>{ const a = A('s'+t); return toBp(a.v-a.p); }), row('初級－次級 bp',t=>toBp(A('p'+t).v-A('s'+t).v))], {noSort:true});
   mbCard(T, day);
