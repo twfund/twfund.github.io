@@ -328,22 +328,24 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
       <div class="chartbox" style="height:220px"><canvas id="c6y"></canvas></div>
       <div class="tw scroll nar mid" id="tb6x"></div>
     </div>
+    <div class="grid2">
     <div class="card">
       <h2>外匯交易量（每月，億美元）</h2>
-      <p class="note" data-short="圖為美元兌台幣平均每日交易量（推算），含換匯與遠期，不是新聞報導的每日成交金額。">圖為美元兌台幣平均每日交易量，由央行公布的全體日均乘以美元兌台幣占比推算。範圍包含即期、換匯、遠期，以及銀行與顧客、與國外銀行的交易，所以比新聞報導的每日銀行間成交金額大很多，兩者不能比較。即期、換匯、遠期三欄是所有幣別合計。央行約在次月 22 日公布。</p>
-      <div class="chartbox"><canvas id="c6q"></canvas></div>
+      <p class="note" data-short="美元兌台幣日均量（推算），含換匯與遠期，非每日成交金額。">圖為美元兌台幣平均每日交易量，由央行公布的全體日均乘以美元兌台幣占比推算。範圍包含即期、換匯、遠期，以及銀行與顧客、與國外銀行的交易，所以比新聞報導的每日銀行間成交金額大很多，兩者不能比較。即期、換匯、遠期三欄是所有幣別合計。央行約在次月 22 日公布。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c6q"></canvas></div>
       <div class="tw scroll" id="tb6q"></div>
+    </div>
+    <div class="card">
+      <h2>外資資金淨匯入（億美元）</h2>
+      <p class="note" data-short="含陸資，每月公布。正數為匯入、負數為匯出。">含陸資，金管會每月公布。正數為匯入、負數為匯出。今年以來為各月加總，可能與公布值差 0.01–0.02。2024-06 之前的新聞稿沒有附檔，無法取得。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c6i"></canvas></div>
+      <div class="tw scroll" id="tb6i"></div>
+    </div>
     </div>
     <div class="card">
       <h2>遠期匯率</h2>
       <p class="note" id="n6f"></p>
       <div class="tw nar mid" id="tb6f"></div>
-    </div>
-    <div class="card">
-      <h2>外資資金淨匯入（億美元）</h2>
-      <p class="note" data-short="含陸資，每月公布。正數為匯入、負數為匯出。">含陸資，金管會每月公布。正數為匯入、負數為匯出。今年以來為各月加總，可能與公布值差 0.01–0.02。2024-06 之前的新聞稿沒有附檔，無法取得。</p>
-      <div class="chartbox"><canvas id="c6i"></canvas></div>
-      <div class="tw scroll" id="tb6i"></div>
     </div>
     <div class="grid2">
     <div class="card">
@@ -433,7 +435,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 </main>
 <script src="data/data.js"></script>
 <script src="desk.js?v=83480a96"></script>
-<script src="app.js?v=5b2ad6e8"></script>
+<script src="app.js?v=6ae10895"></script>
 <script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
 </body>
 </html>
