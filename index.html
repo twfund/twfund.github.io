@@ -277,7 +277,9 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
     </div>
     <div class="card">
       <h2>國庫券標售結果</h2>
-      <p class="note">單位：金額億元、利率 %。列出近 3 年，不隨統計期間變動。</p>
+      <div class="seg" id="seg4t" role="group" aria-label="天期（可複選）"></div>
+      <p class="note">圖為決標貼現率（%），每個點是一次標售，連線只為方便對照；只標售過 1 次的天期只有一個點。列出近 3 年，不隨統計期間變動。</p>
+      <div class="chartbox"><canvas id="c4t"></canvas></div>
       <div class="tw scroll" id="tb4t"></div>
     </div>
   </section>
@@ -431,7 +433,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 </main>
 <script src="data/data.js"></script>
 <script src="desk.js?v=83480a96"></script>
-<script src="app.js?v=75137147"></script>
+<script src="app.js?v=0ca70e90"></script>
 <script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
 </body>
 </html>

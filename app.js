@@ -170,6 +170,7 @@ function t3(){
   const n = D.nq['土銀|TWD'], o = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','1年']; $('n3n').innerHTML = n ? `<b>牌告</b>利率，${n.date} 讀取。單位：%。` : ''; if(n) table($('tb3n'), [{k:'0',t:'存期',l:1},pct('1','牌告利率',v=>fN(v,3))], n.r.slice().sort((a,b)=>o.indexOf(a[0])-o.indexOf(b[0])).map(r=>({...r})), {noSort:true});
 }
 
+const C4 = {'28':'--c-mkt-o','91':'--s1','182':'--s2','273':'--s4','364':'--s3'}, SEL4 = new Set(['91','182','364']); buttons('seg4t', Object.keys(C4).map(t=>[t,t+' 天']));
 let G4 = 'w', N4 = '364', R4 = 'd'; buttons('seg4r', [['d','每日'],['m','每月']]); buttons('seg4d', [['w','按週'],['m','按月']]); buttons('seg4n', [['364','364 天'],['2y','2 年']]);
 const tenor = t => t.endsWith('y') ? t.slice(0,-1)+' 年' : t+' 天';
 function t4(){
@@ -186,7 +187,10 @@ function t4(){
   chart('c4d', {type:'bar', data:{labels:K, datasets:[{label:'到期金額', backgroundColor:css('--s3'), data:K.map(k=>g[k])}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {focus:'max'});
   const N = D.ncda.filter(r=>r[0]===N4 && r[1]<=day).sort((a,b)=>a[1]<b[1]?-1:1).slice(-36); chart('c4n', {type:'line', data:{labels:N.map(r=>r[1]), datasets:[xy(N, 4, '--s1', tenor(N4))]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%'}});
   fold('tb4n', [{k:'1',t:'發行日',l:1},{k:'2',t:'發行額',u:'億',f:v=>f2(v,0)},{k:'3',t:'得標額',u:'億',f:v=>f2(v,0)},pct('4','加權平均利率',v=>fN(v,3)),{k:'c',t:'較前次',u:'bp',f:v=>fChg(v,2)}], N.map((r,i)=>({...r, c:i ? toBp(r[4]-N[i-1][4]) : null})), {sort:'1'});
-  first('tb4t', [{k:'0',t:'期別',l:1,f:v=>'財'+esc(v)},{k:'1',t:'標售日',l:1},{k:'3',t:'天期',f:v=>v+'天'},{k:'4',t:'金額',u:'億',f:v=>f2(v,0)},pct('5','決標貼現率',v=>fN(v,3)),pct('6','加權平均投標',v=>fN(v,3)),{k:'7',t:'投標倍數',u:'倍',f:v=>fN(v,2)}], D.tb.filter(r=>r[1]<=day).map(r=>({...r})), {sort:'1'});
+  // Treasury bills: every business day on the axis, so that the distance between auctions is true; a dot for each auction
+  seg('seg4t', SEL4, t4); const B = D.tb.filter(r=>r[1]<=day).sort((x,y)=>x[1]<y[1]?-1:1), BT = B.length ? [...new Set(D.days.filter(d=>d>=B[0][1] && d<=day).concat(B.map(r=>r[1])))].sort() : [];
+  chart('c4t', {type:'line', data:{labels:BT, datasets:Object.keys(C4).filter(t=>SEL4.has(t)).map(t=>{ const o = Object.fromEntries(B.filter(r=>r[3]===t).map(r=>[r[1], r[5]])); return {label:t+' 天', data:BT.map(d=>o[d]==null ? null : o[d]), borderColor:css(C4[t]), spanGaps:true}; })}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}});
+  fold('tb4t', [{k:'0',t:'期別',l:1,f:v=>'財'+esc(v)},{k:'1',t:'標售日',l:1},{k:'3',t:'天期',f:v=>v+'天'},{k:'4',t:'金額',u:'億',f:v=>f2(v,0)},pct('5','決標貼現率',v=>fN(v,3)),pct('6','加權平均投標',v=>fN(v,3)),{k:'7',t:'投標倍數',u:'倍',f:v=>fN(v,2)}], D.tb.filter(r=>r[1]<=day).map(r=>({...r})), {sort:'1'});
   seg('seg4r', R4, v=>{ R4 = v; OPEN.delete('tb4r'); t4(); }); const n0 = v=>f2(v,0);
   $('n4r').textContent = R4==='d' ? '取自華南票券每日行情日報，自 2026-11-27 起逐日累積。累積自每月 4 日（提存期首日）起算，含假日。單位：億元。' : '中央銀行每月公布，為提存期（當月 4 日至次月 3 日）的日平均，和每日數字算法不同；全體另含信用合作社與農漁會信用部。單位：億元。';
   if(R4==='d') first('tb4r', [{k:'d',t:'日期',l:1},{k:'a',t:'當日',u:'億',f:n0},{k:'c',t:'本期累積',u:'億',f:n0}], D.days.filter(d=>d<=day && val('res',d)!=null).map(d=>({d, a:val('res',d), c:val('resc',d)})), {sort:'d', empty:'這個日期以前沒有資料'}, 5);
