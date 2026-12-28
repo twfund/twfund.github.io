@@ -39,6 +39,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 .tw[hidden]{display:none} .fold{margin-top:16px} .fold + .tw{margin-top:12px} #seg2m{margin:4px 0 12px}
 @media print{.more{display:none}} body.pdf-mode .more{display:none}
 .qmv{display:inline-block;min-width:46px;margin-left:5px;font-size:12px;font-weight:600;text-align:left;white-space:nowrap}
+.qh{margin:18px 0 8px;font-size:14px;font-weight:600}
 </style>
 </head>
 <body>
@@ -314,10 +315,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
       <div class="seg" id="seg5q" role="group" aria-label="報價項目"></div>
       <p class="note" id="n5q"></p>
       <div class="tw" id="tb5q"></div>
-    </div>
-    <div class="card">
-      <h2>美元債券 RP 牌告走勢（%）</h2>
-      <div class="seg" id="seg5b" role="group" aria-label="報價行"></div>
+      <h3 class="qh" id="h5h"></h3>
       <div class="seg" id="seg5h" role="group" aria-label="天期（可複選）"></div>
       <p class="note" id="n5h"></p>
       <div class="chartbox"><canvas id="c5h"></canvas></div>
@@ -452,7 +450,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 </main>
 <script src="data/data.js"></script>
 <script src="desk.js?v=83480a96"></script>
-<script src="app.js?v=fe7a3607"></script>
+<script src="app.js?v=ead40399"></script>
 <script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
 </body>
 </html>
