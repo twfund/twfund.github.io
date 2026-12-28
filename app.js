@@ -206,7 +206,6 @@ function t3(){
   const H = quoteTrend('c3h', qOf('TWD',Q3).find(q=>q.h==='華票'), SELH, T); $('n3h').textContent = Q3==='bill_rp' ? '華票沒有票券 RP 牌告，請在上一張卡片選其他項目。' : `項目：${QN[Q3]}（隨上一張卡片切換）。華票網站只提供最近約 19 天，自 2026-11-30 起逐日累積。${H.length ? '' : '這段期間沒有資料。'}`;
   const M = inRange(D.mm); monthLine('c3r', [{i:7,t:'1–30 天',c:'--s1'},{i:8,t:'31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
   table($('tb3r'), [{k:'0',t:'日期',l:1},{k:'1',t:'天期',l:1,f:v=>v+'天'},pct('4','附條件利率'),{k:'5',t:'附條件金額',u:'億',f:v=>v==null ? '–' : f2(v/100)}], D.tbrp.filter(r=>r[4]!=null).slice().reverse().map(r=>({...r})), {noSort:true, empty:'尚無成交'});
-  const n = D.nq['土銀|TWD'], o = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','1年']; $('n3n').innerHTML = n ? `<b>牌告</b>利率，${n.date} 讀取。單位：%。` : ''; if(n) table($('tb3n'), [{k:'0',t:'存期',l:1},pct('1','牌告利率',v=>fN(v,3))], n.r.slice().sort((a,b)=>o.indexOf(a[0])-o.indexOf(b[0])).map(r=>({...r})), {noSort:true});
 }
 
 const C4 = {'28':'--c-mkt-o','91':'--s1','182':'--s2','273':'--s4','364':'--s3'}, SEL4 = new Set(['91','182','364']); buttons('seg4t', Object.keys(C4).map(t=>[t,t+' 天']));
