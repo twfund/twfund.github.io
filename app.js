@@ -139,11 +139,23 @@ function quoteTable(el, noteEl, c, item){
 let K3 = '30', Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
 buttons('seg3t', ['10','30','60','90','180','360'].map(t=>[t,t+'天'])); buttons('seg3q', ['pri_cp2','bill_buy','bill_sell','bill_rp','bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg3h', Object.keys(HT).map(t=>[t,t+'天']));
 const quoteTrend = (id, q, sel, T) => { const end = T[T.length-1], newest = end===D.days[D.days.length-1], L = (q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end)); chart(id, {type:'line', data:{labels:L.map(r=>r[0]), datasets:Object.keys(HT).filter(t=>sel.has(t)).map(t=>xy(L, D.QT.indexOf(t)+1, HT[t], t+'天'))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}}); return L; };
+// Mega Bills' quotes for TAIBIR: [day, time, first issue x 9, buying x 9, selling x 9]
+const MB = {pri:['初級',2], buy:['次級買入',11], sell:['次級賣出',20], mid:['次級中價',0]}, SELB = new Set(['10','30','90','180']); let KB = 'pri';
+const mbv = (r, k, i) => k==='mid' ? (r[11+i]==null || r[20+i]==null ? null : (r[11+i]+r[20+i])/2) : r[MB[k][1]+i];
+buttons('seg3b', Object.keys(MB).map(k=>[k,MB[k][0]])); buttons('seg3u', Object.keys(HT).map(t=>[t,t+'天']));
+function mbCard(T, day){
+  seg('seg3b', KB, v=>{ KB = v; t3(); }); seg('seg3u', SELB, t3); const all = D.mb || [], newest = day===D.days[D.days.length-1], L = all.filter(r=>newest || r[0]<=day), r = L[L.length-1], G = L.filter(x=>x[0]>=T[0]), few = G.length < 2;
+  $('n3b').textContent = r ? `${r[0]} 報價（${r[1].slice(0,5)} 報出）。兆票為兆豐票券，不是兆豐銀行。這是兆票報給集保計算 TAIBIR 的利率，不是牌告，也沒有 RP；中價為買入與賣出的平均。單位：%。` : `兆票報價自 ${all.length ? all[0][0] : '2026-12-28'} 起收錄，請選較近的日期。`;
+  $('tb3b').hidden = !r; if(r) table($('tb3b'), [{k:'n',t:'項目',l:1,fx:1}].concat(TT.map((t,i)=>({k:'q'+i, t:t+'天', f:(v,o)=>fN(v, o.d)}))), Object.keys(MB).map(k=>{ const o = {n:MB[k][0], d:k==='mid' ? 4 : 3}; TT.forEach((t,i)=>o['q'+i] = mbv(r,k,i)); return o; }), {noSort:true});
+  $('h3b').hidden = !r; $('w3b').hidden = few; $('m3b').hidden = !few || !r; $('m3b').textContent = `走勢圖從 ${all.length ? all[0][0] : '–'} 起逐日累積，所選區間有 2 天以上的報價才會顯示。`;
+  if(!few) chart('c3b', {type:'line', data:{labels:G.map(x=>x[0]), datasets:Object.keys(HT).filter(t=>SELB.has(t)).map(t=>({label:t+'天', data:G.map(x=>mbv(x, KB, TT.indexOf(t))), borderColor:css(HT[t])}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:KB==='mid' ? 4 : 3, unit:'%', head:'天期'}});
+}
 function t3(){
   seg('seg3t', K3, v=>{ K3 = v; t3(); }); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); const T = Desk.trendDays(), day = Desk.day();
   trend('c3', [{k:'p'+K3,t:`01 初級 ${K3}天`,c:'--s1'},{k:'s'+K3,t:`02 次級 ${K3}天`,c:'--s2'}], T);
   const row = (n,p) => { const o = {n}; TT.forEach(t=>o[t] = p(t)); return o; }, A = k => at(k,day);
   table($('tb3'), [{k:'n',t:`項目`,l:1,fx:1}].concat(TT.map(t=>({k:t, t:t+'天', f:(v,r)=>r.n.startsWith('漲跌') ? fChg(v,2) : r.n.includes('bp') ? (v>0 ? '+' : '')+f2(v,2) : p4(v)}))), [row('01 初級 %',t=>A('p'+t).v), row('漲跌 bp',t=>{ const a = A('p'+t); return toBp(a.v-a.p); }), row('02 次級 %',t=>A('s'+t).v), row('漲跌 bp',t=>{ const a = A('s'+t); return toBp(a.v-a.p); }), row('初級－次級 bp',t=>toBp(A('p'+t).v-A('s'+t).v))], {noSort:true});
+  mbCard(T, day);
   const {R, T:QTn} = quoteTable('tb3q','n3q','TWD',Q3);
   chart('c3q', {type:'line', data:{labels:QTn.map(t=>t+'天'), datasets:R.map(x=>({label:x.q.h, data:QTn.map(t=>x.r[D.QT.indexOf(t)+1]), borderColor:css(HC[x.q.h]), spanGaps:true}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {dots:true}); 
   $('n3r').textContent = '圖為上表各家牌告的期限比較；沒有報價的天期直接連線。';
@@ -250,7 +262,7 @@ function t8(){
 ['f8K','f8T','f8S'].forEach(i=>$(i).onchange = ()=>{ t8(); Desk.syncUrl(); });
 $('b8c').onclick = ()=>csv(`臺幣美元資金分析_銀行存款_${D.dep.date}.csv`, ['代號','銀行','固定利率(%)','機動利率(%)','大額門檻','大額利率(%)'], R8.map(r=>[r.id,r.b,r.f,r.v,r.q,r.bf]));
 
-const SRC = [['隔夜拆款利率','on','中央銀行','https://www.cbc.gov.tw/tw/lp-641-1.html','每日'],['1–3 週拆款利率','call','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['貨幣市場月平均利率','mm','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['TAIBIR 01、02','taibir2','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_main03_8','每日'],['國庫券附條件成交','tbrp','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_tb_issue','每日'],
+const SRC = [['隔夜拆款利率','on','中央銀行','https://www.cbc.gov.tw/tw/lp-641-1.html','每日'],['1–3 週拆款利率','call','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['貨幣市場月平均利率','mm','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['TAIBIR 01、02','taibir2','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_main03_8','每日'],['兆票 TAIBIR 報價','mbills','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_main03_3','每日'],['國庫券附條件成交','tbrp','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_tb_issue','每日'],
   ['存單餘額、發行與到期','omo','中央銀行','https://www.cbc.gov.tw/tw/lp-1173-1.html','每日'],['存單標售結果','ncda','中央銀行','https://www.cbc.gov.tw/tw/cp-1008-162772-42520-1.html','每月'],['存單申購利率','cdrate','中央銀行','https://www.cbc.gov.tw/tw/cp-1008-149599-d8e36-1.html','不定期'],['政策利率','policy','中央銀行','https://www.cbc.gov.tw/tw/lp-640-1.html','不定期'],['國庫券標售結果','tb','中央銀行','https://www.cbc.gov.tw/tw/lp-302-1.html','不定期'],['銀行超額準備','reserve','華南票券行情日報','https://www.cbf.com.tw/','每日'],
   ['同業牌告：華票','q華票','華南票券','https://www.cbf.com.tw/','每日'],['同業牌告：國票','q國票','國際票券','https://www.ibfc.com.tw/','每日'],['同業牌告：兆銀','q兆銀','兆豐銀行','https://www.megabank.com.tw/','每日'],['同業牌告：土銀','q土銀','土地銀行','https://rate.landbank.com.tw/','每日'],
   ['TAIFX3','taifx','彰化銀行、農業金庫','https://www.agribank.com.tw/Taifx?itemid=1&mid=324','每日'],['SOFR','sofr','紐約聯邦準備銀行','https://www.newyorkfed.org/markets/reference-rates/sofr','每日'],['美元存款：兆銀','f兆銀','兆豐銀行','https://www.megabank.com.tw/','每日'],['美元存款：土銀','f土銀','土地銀行','https://rate.landbank.com.tw/','每日'],['美元存款：農業金庫','f農業金庫','農業金庫','https://www.agribank.com.tw/','每日'],
