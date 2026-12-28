@@ -163,7 +163,7 @@ function quoteTable(el, noteEl, c, item, opt={}){
   const mv = (x,t) => { const p = qPrev(x.q, x.r), k = D.QT.indexOf(t)+1; return p && p[k]!=null && x.r[k]!=null && p[k]!==x.r[k] ? toBp(x.r[k]-p[k]) : null; }, moved = new Set(T.filter(t=>R.some(x=>mv(x,t)!=null)));
   const L = R.map(x=>[x.q.h, qLast(x.q, x.r), x.q.d.indexOf(x.r), x.q.d[0][0]]), was = L.filter(l=>l[1]).map(l=>`${l[0]} ${l[1]}`), one = L.filter(l=>!l[1] && !l[2]).map(l=>l[0]), same = L.filter(l=>!l[1] && l[2]).map(l=>`${l[0]}自 ${l[3]} 收錄以來沒有變動`);
   if(!R.length) noteSet($(noteEl), `${Desk.day()} 以前沒有這個項目的牌告，請選較近的日期。`);
-  else noteSet($(noteEl), `${opt.onClick ? '點報價行可看走勢，可複選。' : ''}牌告利率，不是成交價。變動數（bp）為與前一次牌告的差。${was.length ? `最近一次變動：${was.join('、')}。` : ''}`, `牌告利率，不是成交價；實際承作依各家議定。利率旁的變動數是和前一次牌告比較，單位 bp，沒有變動就不顯示。${[...was.map(t=>'最近一次變動：'+t), ...same, ...(one.length ? [`${one.join('、')}在這一天以前沒有牌告紀錄，無法比較`] : [])].join('；')}。${R.some(x=>x.q.h==='兆銀') ? '兆銀為兆豐銀行，不是兆豐票券。' : ''}${R.some(x=>x.q.h==='國票') ? '國票網頁不標報價日，以抓取日表示。' : ''}`);
+  else noteSet($(noteEl), `${opt.onClick ? '點報價行可看走勢，可複選。' : ''}牌告利率，不是成交價。變動數（bp）為與前一次牌告的差。${was.length ? `最近一次變動：${was.join('、')}。` : ''}`, `牌告利率，不是成交價；實際承作依各家議定。利率旁的變動數是和前一次牌告比較，單位 bp，沒有變動就不顯示。${[...was.map(t=>'最近一次變動：'+t), ...same, ...(one.length ? [`${one.join('、')}在這一天以前沒有牌告紀錄，無法比較`] : [])].join('；')}。${R.some(x=>x.q.h==='國票') ? '國票網頁不標報價日，以抓取日表示。' : ''}`);
   table($(el), [{k:'h',t:'報價行',l:1,fx:1}].concat(T.map(t=>({k:'q'+t, t:t+'天', u:'%', f:(v,o)=>!moved.has(t) ? fN(v,3) : `${fN(v,3)}<span class="qmv">${o['m'+t]==null ? '' : fChg(o['m'+t], o['m'+t]%1 ? 1 : 0)+' bp'}</span>`})), {k:'d',t:'牌告日期',l:1}), R.map(x=>{ const o = {h:x.q.h, d:x.r[0]}; D.QT.forEach((t,i)=>{ o['q'+t] = x.r[i+1]; o['m'+t] = mv(x,t); }); return o; }), {noSort:true, empty:'沒有報價', ...opt});
   return {R, T};
 }
@@ -186,7 +186,7 @@ const mbv = (r, k, i) => k==='mid' ? (r[11+i]==null || r[20+i]==null ? null : (r
 buttons('seg3b', Object.keys(MB).map(k=>[k,MB[k][0]])); buttons('seg3u', Object.keys(HT).map(t=>[t,t+'天']));
 function mbCard(T, day){
   seg('seg3b', KB, v=>{ KB = v; t3(); }); seg('seg3u', SELB, t3); const all = D.mb || [], newest = day===D.days[D.days.length-1], L = all.filter(r=>newest || r[0]<=day), r = L[L.length-1], G = L.filter(x=>x[0]>=T[0]), few = G.length < 2;
-  $('n3b').textContent = r ? `${r[0]} 報價（${r[1].slice(0,5)} 報出）。兆票為兆豐票券，不是兆豐銀行。這是兆票報給集保計算 TAIBIR 的利率，不是牌告，也沒有 RP；中價為買入與賣出的平均。單位：%。` : `兆票報價自 ${all.length ? all[0][0] : '2026-12-28'} 起收錄，請選較近的日期。`;
+  $('n3b').textContent = r ? `${r[0]} 報價（${r[1].slice(0,5)} 報出）。這是兆票報給集保計算 TAIBIR 的利率，不是牌告，也沒有 RP；中價為買入與賣出的平均。單位：%。` : `兆票報價自 ${all.length ? all[0][0] : '2026-12-28'} 起收錄，請選較近的日期。`;
   $('tb3b').hidden = !r; if(r) table($('tb3b'), [{k:'n',t:'項目',l:1,fx:1}].concat(TT.map((t,i)=>({k:'q'+i, t:t+'天', f:(v,o)=>fN(v, o.d)}))), Object.keys(MB).map(k=>{ const o = {n:MB[k][0], d:k==='mid' ? 4 : 3}; TT.forEach((t,i)=>o['q'+i] = mbv(r,k,i)); return o; }), {noSort:true});
   $('h3b').hidden = !r; $('w3b').hidden = few; $('m3b').hidden = !few || !r; $('m3b').textContent = `走勢圖從 ${all.length ? all[0][0] : '–'} 起逐日累積，所選區間有 2 天以上的報價才會顯示。`;
   if(!few) chart('c3b', {type:'line', data:{labels:G.map(x=>x[0]), datasets:Object.keys(HT).filter(t=>SELB.has(t)).map(t=>({label:t+'天', data:G.map(x=>mbv(x, KB, TT.indexOf(t))), borderColor:css(HT[t])}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:KB==='mid' ? 4 : 3, unit:'%', head:'天期'}});
