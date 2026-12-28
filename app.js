@@ -144,9 +144,9 @@ function t2(){
     T.map(d=>{ const o = {d}; for(const k of ['on','w1','w2','s10','s30','s90','s180','cd28']) o[k] = val(k,d); const i = IX[d]; o.ch = i>0 && o.on!=null && S.on[i-1]!=null ? toBp(o.on-S.on[i-1]) : null; return o; }), {sort:'d'}));
   // a kind that is switched on always brings a line: its first tenor when none of its own is picked
   seg('seg2k', KM, t2); KM.forEach(k=>{ if(!LK[k].some(x=>SELM.has(String(x.i)))) SELM.add(String(LK[k][0].i)); });
-  const M = mmRows(), LM = Object.keys(LK).filter(k=>KM.has(k)).flatMap(k=>LK[k]), VM = new Set(LM.map(x=>String(x.i)).filter(i=>SELM.has(i)));
+  const Q = inRange(D.mm), M = Q.rows, LM = Object.keys(LK).filter(k=>KM.has(k)).flatMap(k=>LK[k]), VM = new Set(LM.map(x=>String(x.i)).filter(i=>SELM.has(i)));
   buttons('seg2m', LM.map(x=>[x.i,x.t])); seg('seg2m', VM, ()=>{ LM.forEach(x=>{ const i = String(x.i); if(VM.has(i)) SELM.add(i); else SELM.delete(i); }); Object.keys(LK).forEach(k=>{ if(KM.has(k) && !LK[k].some(x=>SELM.has(String(x.i)))) KM.delete(k); }); t2(); });
-  monthLine('c2m', LM.filter(x=>VM.has(String(x.i))), M, endName(LM, 3));
+  monthLine('c2m', LM.filter(x=>VM.has(String(x.i))), M, endName(LM, 3)); chartNote('c2m', Q.note);
   const N3 = v=>fN(v,3); drawer('tb2m', '月平均數據', M.length, ()=>table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'}));
   const last = (rows,n) => rows.slice().reverse().slice(0,n);
   table($('tb2c'), [{k:'0',t:'生效日',l:1},pct('1','7 天',N3),pct('2','28 天',N3),pct('3','91 天',N3),pct('4','182 天',N3)], last(D.cdrate,12).map(r=>({...r})), {noSort:true});
