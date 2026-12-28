@@ -156,10 +156,12 @@ const qAt = q => { const day = Desk.day(), newest = day===D.days[D.days.length-1
 // chg: beside each figure that differs from the quote before it, the change in bp
 const qPrev = (q, r) => { const i = q.d.indexOf(r); return i > 0 ? q.d[i-1] : null; };
 const qLast = (q, r) => { for(let i = q.d.indexOf(r); i > 0; i--) if(D.QT.some((t,k)=>{ const a = q.d[i][k+1], b = q.d[i-1][k+1]; return a!=null && b!=null && a!==b; })) return q.d[i][0]; return null; };
-function quoteTable(el, noteEl, c, item, chg){
+function quoteTable(el, noteEl, c, item){
   const R = qOf(c,item).map(q=>({q, r:qAt(q)})).filter(x=>x.r), T = D.QT.filter((t,i)=>R.some(x=>x.r[i+1]!=null));
-  const mv = (x,t) => { const p = chg && qPrev(x.q, x.r), k = D.QT.indexOf(t)+1; return p && p[k]!=null && x.r[k]!=null && p[k]!==x.r[k] ? toBp(x.r[k]-p[k]) : null; }, moved = new Set(T.filter(t=>R.some(x=>mv(x,t)!=null)));
-  $(noteEl).innerHTML = R.length ? `<b>牌告</b>利率，不是成交價；實際承作依各家議定。單位：%。${R.some(x=>x.q.h==='兆銀') ? '兆銀為兆豐銀行，不是兆豐票券。' : ''}${R.some(x=>x.q.h==='國票') ? '國票網頁不標報價日，以抓取日表示。' : ''}${chg ? `利率旁的變動數是和前一次牌告比較，單位 bp，沒有變動就不顯示。${R.map(x=>{ const l = qLast(x.q, x.r); return `${x.q.h}${l ? `最近一次變動 ${l}` : x.q.d.indexOf(x.r) ? `自 ${x.q.d[0][0]} 收錄以來沒有變動` : `自 ${x.q.d[0][0]} 起收錄，還沒有前一次可比較`}`; }).join('；')}。` : ''}` : `${esc(Desk.day())} 以前沒有這個項目的牌告，請選較近的日期。`;
+  const mv = (x,t) => { const p = qPrev(x.q, x.r), k = D.QT.indexOf(t)+1; return p && p[k]!=null && x.r[k]!=null && p[k]!==x.r[k] ? toBp(x.r[k]-p[k]) : null; }, moved = new Set(T.filter(t=>R.some(x=>mv(x,t)!=null)));
+  const L = R.map(x=>[x.q.h, qLast(x.q, x.r), x.q.d.indexOf(x.r), x.q.d[0][0]]), was = L.filter(l=>l[1]).map(l=>`${l[0]} ${l[1]}`), one = L.filter(l=>!l[1] && !l[2]).map(l=>l[0]), same = L.filter(l=>!l[1] && l[2]).map(l=>`${l[0]}自 ${l[3]} 收錄以來沒有變動`);
+  if(!R.length) noteSet($(noteEl), `${Desk.day()} 以前沒有這個項目的牌告，請選較近的日期。`);
+  else noteSet($(noteEl), `牌告利率，不是成交價。變動數（bp）為與前一次牌告的差。${was.length ? `最近一次變動：${was.join('、')}。` : ''}`, `牌告利率，不是成交價；實際承作依各家議定。利率旁的變動數是和前一次牌告比較，單位 bp，沒有變動就不顯示。${[...was.map(t=>'最近一次變動：'+t), ...same, ...(one.length ? [`${one.join('、')}在這一天以前沒有牌告紀錄，無法比較`] : [])].join('；')}。${R.some(x=>x.q.h==='兆銀') ? '兆銀為兆豐銀行，不是兆豐票券。' : ''}${R.some(x=>x.q.h==='國票') ? '國票網頁不標報價日，以抓取日表示。' : ''}`);
   table($(el), [{k:'h',t:'報價行',l:1,fx:1}].concat(T.map(t=>({k:'q'+t, t:t+'天', u:'%', f:(v,o)=>!moved.has(t) ? fN(v,3) : `${fN(v,3)}<span class="qmv">${o['m'+t]==null ? '' : fChg(o['m'+t], o['m'+t]%1 ? 1 : 0)+' bp'}</span>`})), {k:'d',t:'牌告日期',l:1}), R.map(x=>{ const o = {h:x.q.h, d:x.r[0]}; D.QT.forEach((t,i)=>{ o['q'+t] = x.r[i+1]; o['m'+t] = mv(x,t); }); return o; }), {noSort:true, empty:'沒有報價'});
   return {R, T};
 }
@@ -233,7 +235,7 @@ function t5(){
   seg('seg5', SEL5, t5); seg('seg5q', Q5, v=>{ Q5 = v; t5(); }); seg('seg5b', B5, v=>{ B5 = v; t5(); }); seg('seg5h', H5, t5); seg('seg5i', SELI, t5); const T = Desk.trendDays(), day = Desk.day(), last = D.days[D.days.length-1];
   trend('c5', L5.filter(x=>SEL5.has(x.k)), T);
   drawer('tb5', '每日數據', T.length, ()=>table($('tb5'), [{k:'d',t:'日期',l:1}].concat(XK.map((k,i)=>({k, t:D.TX[i], g:'TAIFX3', f:v=>fN(v,2)})), {k:'sofr',t:'SOFR',f:v=>fN(v,2)}), T.map(d=>{ const o = {d, sofr:val('sofr',d)}; XK.forEach(k=>o[k] = val(k,d)); return o; }), {sort:'d'}));
-  quoteTable('tb5q','n5q','USD',Q5,true); { const q = qOf('USD','bond_rp').find(x=>x.h===B5), L = quoteTrend('c5h', q, H5, T);
+  quoteTable('tb5q','n5q','USD',Q5); { const q = qOf('USD','bond_rp').find(x=>x.h===B5), L = quoteTrend('c5h', q, H5, T);
     $('n5h').textContent = (B5==='華票' ? '華票網站提供最近 1 年，之後逐日累積。' : `國票網站只顯示當下牌告，沒有歷史；自 ${q ? q.d[0][0] : '–'} 起逐日累積，以抓取日表示。`)+(L.length ? L.length===1 ? '目前只有 1 天，圖上是單一點。' : '' : '這段期間沒有資料。'); }
   { const all = D.days.filter(d=>d<=day && val('i90',d)!=null), e = all[all.length-1], K = T.filter(d=>d<=e), old = K.length < 2, I = old ? all.slice(-Math.max(T.length, 2)) : K; // the forward rates come out weeks late: a short range shows the latest stretch there is
     chartNote('c5i', I.length > 1 ? `${old ? `所選區間還沒有資料，改顯示最近一段：${I[0]} 至 ${e}。` : `資料到 ${e}。`}${SELI.has('10') ? '10 天期會把匯率的小誤差放大，每天跳動很大，請勿看單日數字。' : ''}` : '這個日期以前沒有資料。');
