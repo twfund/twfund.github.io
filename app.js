@@ -111,13 +111,11 @@ const LK = {'拆款':[{i:1,t:'拆款',n:'拆款',c:'--s1'}],
   '可轉讓定存單':[{i:5,t:'定存單 1–90 天',n:'存單 90',c:'--s3'},{i:6,t:'定存單 91–180 天',n:'存單 180',c:'--s3',dash:1}], '公債附條件':[{i:7,t:'附條件 1–30 天',n:'附條件 30',c:'--s4'},{i:8,t:'附條件 31–90 天',n:'附條件 90',c:'--s4',dash:1}]};
 const KM = new Set(Object.keys(LK)), SELM = new Set(['1','3','5','7']);   // kinds shown; tenors picked, also of kinds that are off at the moment
 buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2k', Object.keys(LK).map(k=>[k]));
-const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
 // monthly rows [month, ...] of the months the chosen range touches; the current month comes out weeks later, so a short range shows the latest one there is
 const inRange = all => { const R = Desk.rangeDays(), m = d => d.slice(0,7), upTo = R.length ? all.filter(r=>r[0]<=m(R[R.length-1])) : [], hit = upTo.filter(r=>r[0]>=m(R[0])), rows = hit.length ? hit : upTo.slice(-1), n = rows.length;
   return {rows, note: !n ? '這段期間沒有資料。' : !hit.length ? `所選區間的月份還沒公布，改顯示最近一個月：${rows[0][0]}。` : n===1 ? `月資料，${rows[0][0]}。` : `月資料，${rows[0][0]} 至 ${rows[n-1][0]}。`}; };
-const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${a} 漲跌 bp`;   // a phone has the months in the line above the chart
-   };
-const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>({...xy(rows, x.i, x.c, x.t), ...(x.dash ? {borderDash:[5,4]} : {})}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
+const span = (id, Q) => { chartNote(id, Q.note); if(!Q.rows.length) return; const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${Q.rows[0][0]} 漲跌 bp`; };   // a phone has the months in the line above the chart
+const monthLine = (id, L, Q, o={}) => { const rows = Q.rows; chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>({...xy(rows, x.i, x.c, x.t), ...(x.dash ? {borderDash:[5,4]} : {})}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, Q); };
 // rates that change a few times a year: the chart has its own length, or follows the range of the page
 const LONG = [['r','依上方區間'],['5','近 5 年'],['10','近 10 年'],['all','全部']], CP = {'1月':'--c-mkt-o','3月':'--c-iss','6月':'--s4','9月':'--muted','1年':'--s1','2年':'--s2','3年':'--s3'}, SELP = new Set(['1年','2年','3年']); let KP = '固定', RP = '5', RF = '5';
 buttons('seg2pt', Object.keys(CP).map(t=>[t,t==='1月'||t==='3月'||t==='6月'||t==='9月' ? t.replace('月',' 個月') : t.replace('年',' 年')])); buttons('seg2pk', [['固定','固定利率'],['機動','機動利率']]); buttons('seg2pr', LONG); buttons('seg5r', LONG);
@@ -146,7 +144,7 @@ function t2(){
   seg('seg2k', KM, t2); KM.forEach(k=>{ if(!LK[k].some(x=>SELM.has(String(x.i)))) SELM.add(String(LK[k][0].i)); });
   const Q = inRange(D.mm), M = Q.rows, LM = Object.keys(LK).filter(k=>KM.has(k)).flatMap(k=>LK[k]), VM = new Set(LM.map(x=>String(x.i)).filter(i=>SELM.has(i)));
   buttons('seg2m', LM.map(x=>[x.i,x.t])); seg('seg2m', VM, ()=>{ LM.forEach(x=>{ const i = String(x.i); if(VM.has(i)) SELM.add(i); else SELM.delete(i); }); Object.keys(LK).forEach(k=>{ if(KM.has(k) && !LK[k].some(x=>SELM.has(String(x.i)))) KM.delete(k); }); t2(); });
-  monthLine('c2m', LM.filter(x=>VM.has(String(x.i))), M, endName(LM, 3)); chartNote('c2m', Q.note);
+  monthLine('c2m', LM.filter(x=>VM.has(String(x.i))), Q, endName(LM, 3));
   const N3 = v=>fN(v,3); drawer('tb2m', '月平均數據', M.length, ()=>table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'}));
   const last = (rows,n) => rows.slice().reverse().slice(0,n);
   table($('tb2c'), [{k:'0',t:'生效日',l:1},pct('1','7 天',N3),pct('2','28 天',N3),pct('3','91 天',N3),pct('4','182 天',N3)], last(D.cdrate,12).map(r=>({...r})), {noSort:true});
@@ -206,7 +204,7 @@ function t3(){
   chart('c3q', {type:'line', data:{labels:QTn.map(t=>t+'天'), datasets:R.map(x=>({label:x.q.h, data:QTn.map(t=>x.r[D.QT.indexOf(t)+1]), borderColor:css(HC[x.q.h]), spanGaps:true}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {dots:true}); 
   $('n3r').textContent = '圖為上表各家牌告的期限比較；沒有報價的天期直接連線。';
   const H = quoteTrend('c3h', qOf('TWD',Q3).find(q=>q.h==='華票'), SELH, T); $('n3h').textContent = Q3==='bill_rp' ? '華票沒有票券 RP 牌告，請在上一張卡片選其他項目。' : `項目：${QN[Q3]}（隨上一張卡片切換）。華票網站只提供最近約 19 天，自 2026-11-30 起逐日累積。${H.length ? '' : '這段期間沒有資料。'}`;
-  const M = mmRows(); monthLine('c3r', [{i:7,t:'1–30 天',c:'--s1'},{i:8,t:'31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
+  const M = inRange(D.mm); monthLine('c3r', [{i:7,t:'1–30 天',c:'--s1'},{i:8,t:'31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
   table($('tb3r'), [{k:'0',t:'日期',l:1},{k:'1',t:'天期',l:1,f:v=>v+'天'},pct('4','附條件利率'),{k:'5',t:'附條件金額',u:'億',f:v=>v==null ? '–' : f2(v/100)}], D.tbrp.filter(r=>r[4]!=null).slice().reverse().map(r=>({...r})), {noSort:true, empty:'尚無成交'});
   const n = D.nq['土銀|TWD'], o = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','1年']; $('n3n').innerHTML = n ? `<b>牌告</b>利率，${n.date} 讀取。單位：%。` : ''; if(n) table($('tb3n'), [{k:'0',t:'存期',l:1},pct('1','牌告利率',v=>fN(v,3))], n.r.slice().sort((a,b)=>o.indexOf(a[0])-o.indexOf(b[0])).map(r=>({...r})), {noSort:true});
 }
