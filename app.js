@@ -29,7 +29,37 @@ function band(k, day){ const s = Desk.monthsBack(day,12), v = D.days.map((d,i)=>
 const buttons = (id, L) => { $(id).innerHTML = L.map(([v,t])=>`<button type="button" data-v="${v}">${t||v}</button>`).join(''); };
 const pct = (k,t,f=p4) => ({k, t, u:'%', f});
 const xy = (rows, i, c, l) => ({label:l, data:rows.map(r=>r[i]), borderColor:css(c)});
-const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
+const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}, plugins:opt.name ? [marks(4)] : []}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
+// several lines: the highest and lowest of each line stand on the chart, the latest beside its name at the line end.
+// While one line is picked in the table beside the chart, the engine draws that line's own tags instead
+const marks = d => ({id:'marks', afterDatasetsDraw(ch){
+  const {ctx, chartArea:a} = ch; if(ch.$hl!=null) return;
+  const L = ch.data.datasets.map((q,k)=>({q, P:ch.getDatasetMeta(k).data.map((e,i)=>({...e.getProps(['x','y'], true), v:q.data[i]})).filter(p=>p.v!=null && Number.isFinite(p.v))})).filter(x=>x.P.length); if(L.length < 2) return;
+  const all = L.flatMap(x=>x.P), used = [];
+  ctx.save(); ctx.font = '600 12px "IBM Plex Sans Condensed","IBM Plex Sans","PingFang TC","Microsoft JhengHei",sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const put = [], ask = [];   // highest figures from the top line down, then lowest from the bottom line up: neighbours then make room for each other
+  L.forEach(({q,P})=>{ let hi = P[0], lo = P[0]; P.forEach(p=>{ if(p.v > hi.v) hi = p; if(p.v < lo.v) lo = p; }); if(hi.v===lo.v) return;
+    ask.push([hi,'高',-1,q], [lo,'低',1,q]); });
+  ask.sort((u,v)=>u[2]-v[2] || (u[0].y-v[0].y)*-u[2]).forEach(([p,t,dir,q])=>{ const s = t+' '+fN(p.v,d), w = ctx.measureText(s).width+8, H = 16; let best = null;
+      for(const gap of [7,15,25,37,51]) for(const dx of [0,-w/2,w/2,-w,w]) for(const up of [dir,-dir]){
+        const x = Math.min(Math.max(p.x+dx-w/2, a.left+1), a.right-w-2), y = up<0 ? p.y-gap-H : p.y+gap; if(y < a.top-4 || y+H > a.bottom+1) continue;
+        if(used.some(b=>x < b[0]+b[2]+3 && x+w+3 > b[0] && y < b[1]+H+2 && y+H+2 > b[1])) continue;
+        const c = gap*.6 + Math.abs(dx)*.1 + (up===dir ? 0 : 8) + all.filter(o=>o.x > x-2 && o.x < x+w+2 && o.y > y-2 && o.y < y+H+2).length*5;
+        if(!best || c < best.c) best = {c, x, y, w, up}; }
+      if(best){ used.push([best.x, best.y, w]); put.push({...best, s, p, H, col:q.borderColor}); } });
+  put.forEach(m=>{ const nx = Math.min(Math.max(m.p.x, m.x), m.x+m.w), ny = m.up<0 ? m.y+m.H : m.y; ctx.strokeStyle = m.col; ctx.lineWidth = 1; if(Math.hypot(nx-m.p.x, ny-m.p.y) > 12){ ctx.beginPath(); ctx.moveTo(m.p.x, m.p.y); ctx.lineTo(nx, ny); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(m.p.x, m.p.y, 3.4, 0, Math.PI*2); ctx.fillStyle = css('--card'); ctx.fill(); ctx.lineWidth = 2; ctx.stroke(); });
+  put.forEach(m=>{ ctx.fillStyle = css('--card'); ctx.strokeStyle = m.col; ctx.lineWidth = 1; ctx.beginPath(); ctx.roundRect(m.x, m.y, m.w, m.H, 3); ctx.fill(); ctx.stroke(); ctx.fillStyle = css('--ink'); ctx.fillText(m.s, m.x+4, m.y+m.H/2+.5); });
+  ctx.restore(); }});
+// name at the line end with the latest figure; a short name on a phone. The table beside the chart keeps the full name
+const endName = (L, d) => ({name:q=>{ const v = q.data.filter(x=>x!=null).pop(), x = L.find(o=>o.t===q.label); return `${onPhone() ? x.n : x.t} ${fN(v,d)}`; }, full:q=>d===3 && onPhone() ? L.find(o=>o.t===q.label).n : q.label});   // monthly: short in the table as well
+// a table that stays closed until it is asked for
+function drawer(id, name, n, draw){
+  const el = $(id), card = el.closest('.card'), open = OPEN.has(id); let b = $(id+'-o');
+  if(!b){ b = document.createElement('button'); b.type = 'button'; b.className = 'more fold'; b.id = id+'-o'; b.setAttribute('aria-controls', id); el.before(b); }
+  el.hidden = !open; card.classList.toggle('shut', !open); b.textContent = open ? `收合${name}` : `展開${name}（${n} 筆）`; b.setAttribute('aria-expanded', open);
+  b.onclick = () => { if(open) OPEN.delete(id); else OPEN.add(id); drawer(id, name, n, draw); }; if(open) draw();
+}
 const kpi = (k, v, u, ch, vs) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="d">${ch==null ? '' : `<span class="${ch.v>0?'up':ch.v<0?'down':''}">${ch.v>0?'▲':ch.v<0?'▼':'－'} ${ch.t}</span>　`}<span class="vs">${vs}</span></div></div>`;
 const bpK = (name, k, day) => { const a = at(k, day); return a ? kpi(name, p4(a.v), '%', a.p==null ? null : {v:a.v-a.p, t:f2(Math.abs(toBp(a.v-a.p)))+' bp'}, `${md(a.d)}，較 ${md(a.pd)}`) : kpi(name, '–', '%', null, '尚無資料'); };
 // one curve per day over the same tenors: the chosen day solid, a week and a month before dashed
@@ -65,18 +95,24 @@ phone.addEventListener('change', ()=>{ if($('t1').classList.contains('on')) t1()
 // step series: the rate in force on each day
 const step = (rows, i) => D.days.map(d=>{ let v = null; for(const r of rows){ if(r[0]<=d) v = r[i]; else break; } return v; });
 if(D.days.length){ const less = (a,b) => S[a].map((v,i)=>v==null || S[b][i]==null ? null : v-S[b][i]); S.gapps = less('p30','s30'); S.gapus = less('x2','s30'); S.net = less('due','iss'); S.cd28 = step(D.cdrate, 2); const a = D.ncda.filter(r=>r[0]==='364').map(r=>[r[1], r[4]]).sort((x,y)=>x[0]<y[0]?-1:1); S.n364 = D.days.map(()=>null); a.forEach(([d,v])=>{ if(IX[d]!=null) S.n364[IX[d]] = v; }); }
-const L2 = [{k:'on',t:'隔夜拆款',c:'--s1'},{k:'w1',t:'1 週拆款',c:'--c-mkt-o'},{k:'s30',t:'TAIBIR 02 30 天',c:'--s2'},{k:'s90',t:'TAIBIR 02 90 天',c:'--s3'},{k:'cd28',t:'央行 28 天存單',c:'--s4'}], SEL2 = new Set(['on','s30','s90','cd28']);
-const LM = [{i:1,t:'拆款',c:'--s1'},{i:3,t:'商業本票次級 1–30 天',c:'--s2'},{i:5,t:'可轉讓定存單 1–90 天',c:'--s3'},{i:7,t:'公債附條件 1–30 天',c:'--s4'}], SELM = new Set(['1','3','5','7']);
-buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2m', LM.map(x=>[x.i,x.t]));
+const L2 = [{k:'on',t:'隔夜拆款',n:'隔夜',c:'--s1'},{k:'w1',t:'1 週拆款',n:'1 週',c:'--c-mkt-o'},{k:'s30',t:'TAIBIR 02 30 天',n:'30 天',c:'--s2'},{k:'s90',t:'TAIBIR 02 90 天',n:'90 天',c:'--s3'},{k:'cd28',t:'央行 28 天存單',n:'存單',c:'--s4'}], SEL2 = new Set(['on','s30','s90','cd28']);
+// monthly averages: a kind first, then the tenors of that kind
+const LK = {'比較':[{i:1,t:'拆款',n:'拆款',c:'--s1'},{i:3,t:'商業本票 1–30 天',n:'本票',c:'--s2'},{i:5,t:'定存單 1–90 天',n:'存單',c:'--s3'},{i:7,t:'公債附條件 1–30 天',n:'附條件',c:'--s4'}],
+  '商業本票':[{i:2,t:'發行 1–30 天',n:'發行 30 天',c:'--s1'},{i:3,t:'次級 1–30 天',n:'次級 30 天',c:'--s2'},{i:4,t:'次級 31–90 天',n:'次級 90 天',c:'--s3'}],
+  '可轉讓定存單':[{i:5,t:'1–90 天',n:'90 天',c:'--s2'},{i:6,t:'91–180 天',n:'180 天',c:'--s3'}], '公債附條件':[{i:7,t:'1–30 天',n:'30 天',c:'--s2'},{i:8,t:'31–90 天',n:'90 天',c:'--s3'}]};
+const SELM = Object.fromEntries(Object.entries(LK).map(([k,L])=>[k, new Set(L.map(x=>String(x.i)))])); let KM = '比較';
+buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2k', Object.keys(LK).map(k=>[k]));
 const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
-const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = `自 ${a} 漲跌 bp`; };
-const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
+const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${a} 漲跌 bp`;   // a phone has the months in the line above the chart
+   };
+const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}, plugins:o.name ? [marks(3)] : []}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
 function t2(){
-  seg('seg2', SEL2, t2); seg('seg2m', SELM, t2); const T = Desk.trendDays(); trend('c2', L2.filter(x=>SEL2.has(x.k)), T);
-  table($('tb2'), [{k:'d',t:'日期',l:1},pct('on','隔夜拆款'),{k:'ch',t:'漲跌',u:'bp',f:v=>fChg(v,2)},pct('w1','1 週拆款'),pct('w2','2 週拆款'),pct('s10','TAIBIR 02 10 天'),pct('s30','30 天'),pct('s90','90 天'),pct('s180','180 天'),pct('cd28','央行 28 天存單',v=>fN(v,3))],
-    T.map(d=>{ const o = {d}; for(const k of ['on','w1','w2','s10','s30','s90','s180','cd28']) o[k] = val(k,d); const i = IX[d]; o.ch = i>0 && o.on!=null && S.on[i-1]!=null ? toBp(o.on-S.on[i-1]) : null; return o; }), {sort:'d'});
-  const M = mmRows(); monthLine('c2m', LM.filter(x=>SELM.has(String(x.i))), M);
-  const N3 = v=>fN(v,3); table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'});
+  seg('seg2', SEL2, t2); const T = Desk.trendDays(); trend('c2', L2.filter(x=>SEL2.has(x.k)), T, endName(L2, 4));
+  drawer('tb2', '每日數據', T.length, ()=>table($('tb2'), [{k:'d',t:'日期',l:1},pct('on','隔夜拆款'),{k:'ch',t:'漲跌',u:'bp',f:v=>fChg(v,2)},pct('w1','1 週拆款'),pct('w2','2 週拆款'),pct('s10','TAIBIR 02 10 天'),pct('s30','30 天'),pct('s90','90 天'),pct('s180','180 天'),pct('cd28','央行 28 天存單',v=>fN(v,3))],
+    T.map(d=>{ const o = {d}; for(const k of ['on','w1','w2','s10','s30','s90','s180','cd28']) o[k] = val(k,d); const i = IX[d]; o.ch = i>0 && o.on!=null && S.on[i-1]!=null ? toBp(o.on-S.on[i-1]) : null; return o; }), {sort:'d'}));
+  const M = mmRows(), LM = LK[KM]; seg('seg2k', KM, v=>{ KM = v; t2(); }); buttons('seg2m', LM.map(x=>[x.i,x.t])); seg('seg2m', SELM[KM], t2);
+  monthLine('c2m', LM.filter(x=>SELM[KM].has(String(x.i))), M, endName(LM, 3));
+  const N3 = v=>fN(v,3); drawer('tb2m', '月平均數據', M.length, ()=>table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'}));
   const last = (rows,n) => rows.slice().reverse().slice(0,n);
   table($('tb2c'), [{k:'0',t:'生效日',l:1},pct('1','7 天',N3),pct('2','28 天',N3),pct('3','91 天',N3),pct('4','182 天',N3)], last(D.cdrate,12).map(r=>({...r})), {noSort:true});
   table($('tb2p'), [{k:'0',t:'生效日',l:1},pct('1','重貼現',N3),pct('2','擔保放款融通',N3),pct('3','短期融通',N3)], last(D.policy,12).map(r=>({...r})), {noSort:true});

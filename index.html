@@ -23,6 +23,8 @@
 .more:hover{border-color:var(--accent)} .more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media screen and (max-width:900px){.ribbon .s{white-space:pre-line}}   /* source, then date, on two lines */
 @media screen and (max-width:640px){.more{min-height:44px}}
+.tw[hidden]{display:none} .fold{margin-top:16px} .fold + .tw{margin-top:12px} #seg2m{margin:4px 0 12px}
+@media print{.card.shut:not(:has(canvas)){display:none}} body.pdf-mode .card.shut:not(:has(canvas)){display:none}   /* a closed table on its own is left out of the PDF */
 @media print{.more{display:none}} body.pdf-mode .more{display:none}
 </style>
 </head>
@@ -150,8 +152,9 @@
     </div>
     <div class="card">
       <h2>月平均利率（%）</h2>
-      <div class="seg" id="seg2m" role="group" aria-label="利率項目（可複選）"></div>
-      <p class="note">央行「貨幣市場利率」，為成交加權平均，每月公布一次。</p>
+      <div class="seg" id="seg2k" role="group" aria-label="利率類別"></div>
+      <p class="note">央行「貨幣市場利率」，為成交加權平均，每月公布一次。先選類別，再選天期（可複選）；「比較」是各類別較短天期的對照。</p>
+      <div class="seg" id="seg2m" role="group" aria-label="天期（可複選）"></div>
       <div class="chartbox"><canvas id="c2m"></canvas></div>
       <div class="tw scroll" id="tb2m"></div>
     </div>
