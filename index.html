@@ -166,6 +166,15 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
       <div class="chartbox"><canvas id="c2m"></canvas></div>
       <div class="tw scroll" id="tb2m"></div>
     </div>
+    <div class="card">
+      <h2>郵政儲金利率（%）</h2>
+      <div class="seg" id="seg2pt" role="group" aria-label="年期（可複選）"></div>
+      <div class="seg" id="seg2pk" role="group" aria-label="計息方式"></div>
+      <div class="seg" id="seg2pr" role="group" aria-label="圖表期間"></div>
+      <p class="note" id="n2p"></p>
+      <div class="chartbox"><canvas id="c2p"></canvas></div>
+      <div class="tw scroll" id="tb2ps"></div>
+    </div>
     <div class="grid2">
     <div class="card">
       <h2>央行存單申購利率</h2>
@@ -291,6 +300,13 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
       <p class="note" data-short="TAIFX3 資料自 2025-12-31 起。">SOFR 為美國隔夜擔保融資利率，一般比台北晚一天公布。TAIFX3 資料自 2025-12-31 起。每日數據表中的「–」代表當天沒有報價或尚未公布。</p>
       <div class="chartbox"><canvas id="c5"></canvas></div>
       <div class="tw scroll" id="tb5"></div>
+    </div>
+    <div class="card">
+      <h2>聯準會政策利率（%）</h2>
+      <div class="seg" id="seg5r" role="group" aria-label="圖表期間"></div>
+      <p class="note" id="n5r"></p>
+      <div class="chartbox"><canvas id="c5r"></canvas></div>
+      <div class="tw scroll" id="tb5r"></div>
     </div>
     <div class="card">
       <h2>同業美元牌告利率</h2>
@@ -435,7 +451,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 </main>
 <script src="data/data.js"></script>
 <script src="desk.js?v=83480a96"></script>
-<script src="app.js?v=0df7a385"></script>
+<script src="app.js?v=6a6c62f6"></script>
 <script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
 </body>
 </html>
