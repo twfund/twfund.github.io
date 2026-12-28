@@ -1,0 +1,229 @@
+// Page code: one draw function per page. Everything shared (tables, charts, address, PDF ...) is in desk.js.
+(function(){
+'use strict';
+const {$, esc, css, fN, f2, fI, fChg, toBp, sum, table, noteSet, chart:draw0, seg, lookup, normQ, csv, calendar} = Desk;
+const D = window.DATA || {days:[]}, S = D.S || {}, IX = Object.fromEntries((D.days||[]).map((d,i)=>[d,i]));
+const md = d => d ? d.slice(5).replace('-','/') : '–', muted = () => css('--muted'), p4 = v => fN(v,4), noPick = '<p class="note">這段期間沒有資料。</p>';
+const phone = matchMedia('(max-width:640px)'), onPhone = () => phone.matches && !document.body.classList.contains('pdf-mode');
+// day charts on a narrow box: 12/24, or 2026/12 when the range is longer than a year, so that the dates do not run together
+function chart(id, cfg, opt){
+  const L = cfg.data.labels;
+  if(L && /^\d{4}-\d\d-\d\d$/.test(L[0])){ const long = L[0] < Desk.monthsBack(L[L.length-1], 12), o = cfg.options = cfg.options || {}, s = o.scales = o.scales || {}; s.x = s.x || {};
+    s.x.ticks = Object.assign({}, s.x.ticks, {callback(v){ const t = String(this.getLabelForValue(v)); return this.chart.width >= 480 || !/^\d{4}-\d\d-\d\d$/.test(t) ? t : long ? t.slice(0,7).replace('-','/') : t.slice(5).replace('-','/'); }}); }
+  return draw0(id, cfg, opt);
+}
+// a line of text above a chart, for what depends on the data shown
+function chartNote(id, text){ const box = $(id).closest('.qwrap') || $(id).closest('.chartbox'); let p = $(id+'-n'); if(!p){ p = document.createElement('p'); p.className = 'note'; p.id = id+'-n'; } if(p.nextElementSibling!==box) box.before(p); p.textContent = text; p.hidden = !text; }
+// long tables: the first ten rows, the rest on request
+const OPEN = new Set();
+function fold(id, cols, rows, opt){
+  const el = $(id), open = OPEN.has(id); table(el, cols, rows, {...opt, limit:open ? 0 : 10});
+  let b = $(id+'-m'); if(!b){ b = document.createElement('button'); b.type = 'button'; b.className = 'more'; b.id = id+'-m'; el.after(b); }
+  b.hidden = rows.length <= 10; b.textContent = open ? '只看 10 筆' : `顯示全部 ${rows.length} 筆`; b.setAttribute('aria-expanded', open); b.setAttribute('aria-controls', id);
+  b.onclick = () => { if(open) OPEN.delete(id); else OPEN.add(id); fold(id, cols, rows, opt); if(open) el.closest('.card').scrollIntoView({block:'nearest'}); };
+}
+const val = (k,d) => { const i = IX[d]; return i==null ? null : S[k][i]; };
+// the newest figure on or before a day, and the one before it
+function at(k, day){ const a = S[k]; let i = IX[day]; while(i>=0 && a[i]==null) i--; if(!(i>=0)) return null; let j = i-1; while(j>=0 && a[j]==null) j--; return {d:D.days[i], v:a[i], p:j<0 ? null : a[j], pd:j<0 ? null : D.days[j]}; }
+function band(k, day){ const s = Desk.monthsBack(day,12), v = D.days.map((d,i)=>d>s && d<=day ? S[k][i] : null).filter(x=>x!=null); return v.length ? [Math.min(...v), Math.max(...v)] : null; }
+const buttons = (id, L) => { $(id).innerHTML = L.map(([v,t])=>`<button type="button" data-v="${v}">${t||v}</button>`).join(''); };
+const pct = (k,t,f=p4) => ({k, t, u:'%', f});
+const xy = (rows, i, c, l) => ({label:l, data:rows.map(r=>r[i]), borderColor:css(c)});
+const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
+const kpi = (k, v, u, ch, vs) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="d">${ch==null ? '' : `<span class="${ch.v>0?'up':ch.v<0?'down':''}">${ch.v>0?'▲':ch.v<0?'▼':'－'} ${ch.t}</span>　`}<span class="vs">${vs}</span></div></div>`;
+const bpK = (name, k, day) => { const a = at(k, day); return a ? kpi(name, p4(a.v), '%', a.p==null ? null : {v:a.v-a.p, t:f2(Math.abs(toBp(a.v-a.p)))+' bp'}, `${md(a.d)}，較 ${md(a.pd)}`) : kpi(name, '–', '%', null, '尚無資料'); };
+// one curve per day over the same tenors: the chosen day solid, a week and a month before dashed
+function curve(id, keys, names, day, what){
+  const w = new Date(day+'T00:00:00Z'); w.setUTCDate(w.getUTCDate()-7); const has = d => { let i = IX[D.days.filter(x=>x<=d).pop()]; while(i>=0 && keys.every(k=>S[k][i]==null)) i--; return i>=0 ? D.days[i] : null; };
+  const a = has(day), b = has(w.toISOString().slice(0,10)), c = has(Desk.monthsBack(day,1));
+  const same = b && c && b!==c && keys.every(k=>{ const x = val(k,b), y = val(k,c); return x==null || y==null || Math.abs(x-y) < .01; });   // the two earlier curves lie on each other: one line, one name
+  const line = (d,name,col,dash) => d && {type:'line', label:d, endLabel:name, data:keys.map((k,i)=>({x:i, y:val(k,d)})).filter(p=>p.y!=null), borderColor:css(col), backgroundColor:css(col), borderDash:dash||[], borderWidth:dash?2:2.6, pointRadius:3, tension:.2};
+  chart(id, {data:{datasets:[line(a, a && md(a), '--accent'), line(b!==a && b, same ? '1 週、1 個月前' : '約 1 週前', '--yc-wk', [5,3]), line(c!==b && !same && c, '約 1 個月前', '--yc-mo', [2,3])].filter(Boolean)},
+    options:{interaction:{mode:'nearest', intersect:true}, plugins:{tooltip:{callbacks:{title:()=>'', label:x=>`${x.dataset.label} ${what} ${names[x.raw.x]}：${p4(x.raw.y)}%`}}},
+      scales:{x:{type:'linear', min:-.3, max:names.length-.6, ticks:{color:muted(), maxRotation:0, callback:v=>names[v]||''}, afterBuildTicks:x=>{ x.ticks = names.map((_,i)=>({value:i})); }}, y:{title:{display:true, text:'利率 %', color:muted()}, ticks:{color:muted()}}}}}, {ends:true, curve:{d:4}});
+}
+const TT = D.T9 || [], TN = TT.map(t=>t+'天'), XK = (D.TX||[]).map((_,i)=>'x'+i);
+
+function t1(){
+  const day = Desk.day();
+  // the strip at the top already has overnight, TAIBIR 30 days, the balance, USD/TWD and TAIFX3 1 month: the cards add what is not there
+  const gap = (name,k,vs) => { const a = at(k,day); return a ? kpi(name, (a.v>0?'+':'')+f2(toBp(a.v)), 'bp', a.p==null ? null : {v:a.v-a.p, t:f2(Math.abs(toBp(a.v-a.p)))+' bp'}, `${md(a.d)}，${vs}`) : kpi(name,'–','bp',null,'尚無資料'); }, n = at('net',day);
+  $('kpi1').innerHTML = bpK('TAIBIR 02 90 天','s90',day) + gap('票券 30 天利差','gapps','初級－次級') + (n ? kpi(n.v>=0 ? '央行存單淨釋出' : '央行存單淨收回', f2(Math.abs(n.v),0), '億元', null, `${md(n.d)}，到期－發行`) : kpi('央行存單淨釋出','–','億元',null,'尚無資料'))
+    + bpK('SOFR','sofr',day) + bpK('TAIFX3 3 個月','x4',day) + gap('美元與台幣 1 個月利差','gapus','TAIFX3－TAIBIR 02');
+  curve('c1t', TT.map(t=>'s'+t), TN, day, 'TAIBIR 02'); curve('c1u', XK, D.TX, day, 'TAIFX3');
+  const L = [['隔夜拆款','台幣','成交','on','%','央行'],['TAIBIR 01 30 天','台幣','定盤','p30','%','集保結算所'],['TAIBIR 02 30 天','台幣','定盤','s30','%','集保結算所'],['TAIBIR 02 90 天','台幣','定盤','s90','%','集保結算所'],['TAIBIR 02 180 天','台幣','定盤','s180','%','集保結算所'],['央行存單餘額','台幣','餘額','bal','億','央行'],
+    ['SOFR','美元','成交','sofr','%','紐約聯準銀行'],['TAIFX3 1 週','美元','定盤','x1','%','彰銀、農業金庫'],['TAIFX3 1 個月','美元','定盤','x2','%','彰銀、農業金庫'],['TAIFX3 3 個月','美元','定盤','x4','%','彰銀、農業金庫'],['TAIFX3 6 個月','美元','定盤','x7','%','彰銀、農業金庫'],['美元兌台幣','匯率','成交','fx','元','央行（台北外匯收盤）']];
+  const show = (v,u) => u==='%' ? p4(v)+'%' : u==='億' ? f2(v,0)+' 億' : fN(v,3)+' 元';
+  const wide = [{k:'n',t:'項目',l:1,fx:1},{k:'c',t:'幣別',l:1},{k:'k',t:'性質',l:1},{k:'v',t:'最新',f:(v,r)=>v==null ? '–' : show(v,r.u),em:1},{k:'ch',t:'變動',f:(v,r)=>v==null ? '–' : r.u==='%' ? fChg(toBp(v),2)+' bp' : r.u==='億' ? fChg(v,0)+' 億' : fChg(v,3)+' 元'},{k:'p',t:'前一筆',f:(v,r)=>v==null ? '–' : show(v,r.u)},{k:'lo',t:'近 1 年最低',f:(v,r)=>v==null ? '–' : show(v,r.u)},{k:'hi',t:'近 1 年最高',f:(v,r)=>v==null ? '–' : show(v,r.u)},{k:'d',t:'資料日期',l:1},{k:'src',t:'來源',l:1}], pick = k => wide.find(c=>c.k===k);
+  table($('tb1'), onPhone() ? ['n','v','ch','d','src','p','lo','hi'].map(pick) : wide,
+    L.map(([n,c,k,key,u,src])=>{ const a = at(key,day), r = band(key,day); return {n, c, k, u, src, v:a&&a.v, p:a&&a.p, ch:a&&a.p!=null ? a.v-a.p : null, d:a ? a.d : '–', lo:r&&r[0], hi:r&&r[1]}; }), {noSort:true});
+  const T = Desk.trendDays(); chart('c1b', {type:'line', data:{labels:T, datasets:[{label:'未到期餘額', data:T.map(d=>val('bal',d)), borderColor:css('--s1')}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:0, unit:'億'}});
+}
+
+phone.addEventListener('change', ()=>{ if($('t1').classList.contains('on')) t1(); });
+
+// step series: the rate in force on each day
+const step = (rows, i) => D.days.map(d=>{ let v = null; for(const r of rows){ if(r[0]<=d) v = r[i]; else break; } return v; });
+if(D.days.length){ const less = (a,b) => S[a].map((v,i)=>v==null || S[b][i]==null ? null : v-S[b][i]); S.gapps = less('p30','s30'); S.gapus = less('x2','s30'); S.net = less('due','iss'); S.cd28 = step(D.cdrate, 2); const a = D.ncda.filter(r=>r[0]==='364').map(r=>[r[1], r[4]]).sort((x,y)=>x[0]<y[0]?-1:1); S.n364 = D.days.map(()=>null); a.forEach(([d,v])=>{ if(IX[d]!=null) S.n364[IX[d]] = v; }); }
+const L2 = [{k:'on',t:'隔夜拆款',c:'--s1'},{k:'w1',t:'1 週拆款',c:'--c-mkt-o'},{k:'s30',t:'TAIBIR 02 30 天',c:'--s2'},{k:'s90',t:'TAIBIR 02 90 天',c:'--s3'},{k:'cd28',t:'央行 28 天存單',c:'--s4'}], SEL2 = new Set(['on','s30','s90','cd28']);
+const LM = [{i:1,t:'拆款',c:'--s1'},{i:3,t:'商業本票次級 1–30 天',c:'--s2'},{i:5,t:'可轉讓定存單 1–90 天',c:'--s3'},{i:7,t:'公債附條件 1–30 天',c:'--s4'}], SELM = new Set(['1','3','5','7']);
+buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2m', LM.map(x=>[x.i,x.t]));
+const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
+const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = `自 ${a} 漲跌 bp`; };
+const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
+function t2(){
+  seg('seg2', SEL2, t2); seg('seg2m', SELM, t2); const T = Desk.trendDays(); trend('c2', L2.filter(x=>SEL2.has(x.k)), T);
+  table($('tb2'), [{k:'d',t:'日期',l:1},pct('on','隔夜拆款'),{k:'ch',t:'漲跌',u:'bp',f:v=>fChg(v,2)},pct('w1','1 週拆款'),pct('w2','2 週拆款'),pct('s10','TAIBIR 02 10 天'),pct('s30','30 天'),pct('s90','90 天'),pct('s180','180 天'),pct('cd28','央行 28 天存單',v=>fN(v,3))],
+    T.map(d=>{ const o = {d}; for(const k of ['on','w1','w2','s10','s30','s90','s180','cd28']) o[k] = val(k,d); const i = IX[d]; o.ch = i>0 && o.on!=null && S.on[i-1]!=null ? toBp(o.on-S.on[i-1]) : null; return o; }), {sort:'d'});
+  const M = mmRows(); monthLine('c2m', LM.filter(x=>SELM.has(String(x.i))), M);
+  const N3 = v=>fN(v,3); table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'});
+  const last = (rows,n) => rows.slice().reverse().slice(0,n);
+  table($('tb2c'), [{k:'0',t:'生效日',l:1},pct('1','7 天',N3),pct('2','28 天',N3),pct('3','91 天',N3),pct('4','182 天',N3)], last(D.cdrate,12).map(r=>({...r})), {noSort:true});
+  table($('tb2p'), [{k:'0',t:'生效日',l:1},pct('1','重貼現',N3),pct('2','擔保放款融通',N3),pct('3','短期融通',N3)], last(D.policy,12).map(r=>({...r})), {noSort:true});
+}
+
+// ---------- posted quotes ----------
+const HC = {'華票':'--s1','國票':'--s2','兆銀':'--s3','土銀':'--s4'}, QN = {pri_cp2:'初級 CP2',pri_cp1:'初級 CP1',pri_ba:'初級 BA',bill_buy:'票券買入',bill_sell:'票券賣出',bill_rp:'票券 RP',bill_rs:'票券 RS',bond_rp:'債券 RP',bond_rs:'債券 RS'};
+const qOf = (c,i) => D.quotes.filter(q=>q.c===c && q.i===i);
+const qAt = q => { const day = Desk.day(), newest = day===D.days[D.days.length-1]; const L = q.d.filter(r=>newest || r[0]<=day); return L.length ? L[L.length-1] : null; };   // quotes read after the last business day belong to the newest day
+function quoteTable(el, noteEl, c, item){
+  const R = qOf(c,item).map(q=>({q, r:qAt(q)})).filter(x=>x.r), T = D.QT.filter((t,i)=>R.some(x=>x.r[i+1]!=null));
+  $(noteEl).innerHTML = R.length ? `<b>牌告</b>利率，不是成交價；實際承作依各家議定。單位：%。${R.some(x=>x.q.h==='兆銀') ? '兆銀為兆豐銀行，不是兆豐票券。' : ''}${R.some(x=>x.q.h==='國票') ? '國票網頁不標報價日，以抓取日表示。' : ''}` : `${esc(Desk.day())} 以前沒有這個項目的牌告，請選較近的日期。`;
+  table($(el), [{k:'h',t:'報價行',l:1,fx:1}].concat(T.map(t=>({k:'q'+t, t:t+'天', u:'%', f:v=>fN(v,3)})), {k:'d',t:'牌告日期',l:1}), R.map(x=>{ const o = {h:x.q.h, d:x.r[0]}; D.QT.forEach((t,i)=>o['q'+t] = x.r[i+1]); return o; }), {noSort:true, empty:'沒有報價'});
+  return {R, T};
+}
+let K3 = '30', Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
+buttons('seg3t', ['10','30','60','90','180','360'].map(t=>[t,t+'天'])); buttons('seg3q', ['pri_cp2','bill_buy','bill_sell','bill_rp','bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg3h', Object.keys(HT).map(t=>[t,t+'天']));
+const quoteTrend = (id, q, sel, T) => { const end = T[T.length-1], newest = end===D.days[D.days.length-1], L = (q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end)); chart(id, {type:'line', data:{labels:L.map(r=>r[0]), datasets:Object.keys(HT).filter(t=>sel.has(t)).map(t=>xy(L, D.QT.indexOf(t)+1, HT[t], t+'天'))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}}); return L; };
+function t3(){
+  seg('seg3t', K3, v=>{ K3 = v; t3(); }); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); const T = Desk.trendDays(), day = Desk.day();
+  trend('c3', [{k:'p'+K3,t:`01 初級 ${K3}天`,c:'--s1'},{k:'s'+K3,t:`02 次級 ${K3}天`,c:'--s2'}], T);
+  const row = (n,p) => { const o = {n}; TT.forEach(t=>o[t] = p(t)); return o; }, A = k => at(k,day);
+  table($('tb3'), [{k:'n',t:`項目`,l:1,fx:1}].concat(TT.map(t=>({k:t, t:t+'天', f:(v,r)=>r.n.includes('bp') ? fChg(v,2) : p4(v)}))), [row('01 初級 %',t=>A('p'+t).v), row('漲跌 bp',t=>{ const a = A('p'+t); return toBp(a.v-a.p); }), row('02 次級 %',t=>A('s'+t).v), row('漲跌 bp',t=>{ const a = A('s'+t); return toBp(a.v-a.p); }), row('初級－次級 bp',t=>toBp(A('p'+t).v-A('s'+t).v))], {noSort:true});
+  const {R, T:QTn} = quoteTable('tb3q','n3q','TWD',Q3);
+  chart('c3q', {type:'line', data:{labels:QTn.map(t=>t+'天'), datasets:R.map(x=>({label:x.q.h, data:QTn.map(t=>x.r[D.QT.indexOf(t)+1]), borderColor:css(HC[x.q.h]), spanGaps:true}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {dots:true}); 
+  $('n3r').textContent = '圖為上表各家牌告的期限比較；沒有報價的天期直接連線。';
+  const H = quoteTrend('c3h', qOf('TWD',Q3).find(q=>q.h==='華票'), SELH, T); $('n3h').textContent = Q3==='bill_rp' ? '華票沒有票券 RP 牌告，請在上一張卡片選其他項目。' : `項目：${QN[Q3]}（隨上一張卡片切換）。華票網站只提供最近約 19 天，自 2026-11-30 起逐日累積。${H.length ? '' : '這段期間沒有資料。'}`;
+  const M = mmRows(); monthLine('c3r', [{i:7,t:'公債附條件 1–30 天',c:'--s1'},{i:8,t:'公債附條件 31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
+  table($('tb3r'), [{k:'0',t:'日期',l:1},{k:'1',t:'天期',l:1,f:v=>v+'天'},pct('4','附條件利率'),{k:'5',t:'附條件金額',u:'億',f:v=>v==null ? '–' : f2(v/100)}], D.tbrp.filter(r=>r[4]!=null).slice().reverse().map(r=>({...r})), {noSort:true, empty:'尚無成交'});
+  const n = D.nq['土銀|TWD'], o = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','1年']; $('n3n').innerHTML = n ? `<b>牌告</b>利率，${n.date} 讀取。單位：%。` : ''; if(n) table($('tb3n'), [{k:'0',t:'存期',l:1},pct('1','牌告利率',v=>fN(v,3))], n.r.slice().sort((a,b)=>o.indexOf(a[0])-o.indexOf(b[0])).map(r=>({...r})), {noSort:true});
+}
+
+let G4 = 'w', N4 = '364'; buttons('seg4d', [['w','按週'],['m','按月']]); buttons('seg4n', [['364','364 天'],['2y','2 年']]);
+const tenor = t => t.endsWith('y') ? t.slice(0,-1)+' 年' : t+' 天';
+function t4(){
+  seg('seg4d', G4, v=>{ G4 = v; t4(); }); seg('seg4n', N4, v=>{ N4 = v; t4(); }); const day = Desk.day(), T = Desk.trendDays(), b = at('bal',day), i = at('iss',day), u = at('due',day);
+  if(b){ const net = (val('due',b.d)||0)-(val('iss',b.d)||0), yr = at('bal', Desk.monthsBack(day,12));
+    $('kpi4').innerHTML = kpi('未到期餘額', f2(b.v,0), '億元', {v:b.v-b.p, t:f2(Math.abs(b.v-b.p),0)+' 億'}, `${md(b.d)}，較 ${md(b.pd)}`) + kpi('當日發行', f2(i.v,0), '億元', null, md(i.d)) + kpi('當日到期', f2(u.v,0), '億元', null, md(u.d)) + kpi(net>=0 ? '淨釋出' : '淨收回', f2(Math.abs(net),0), '億元', null, `${md(b.d)}，到期－發行`) + (yr ? kpi('較 1 年前', (b.v>yr.v?'+':'')+f2(b.v-yr.v,0), '億元', null, yr.d) : '');
+    const I = D.iss[b.d] || []; $('n4i').textContent = `${b.d} 發行的存單。單位：億元、%。`; table($('tb4i'), [{k:'t',t:'天期',l:1},pct('1','利率',v=>fN(v,3)),{k:'2',t:'金額',u:'億',f:v=>f2(v)}], I.map(r=>({...r, t:tenor(r[0])})).concat(I.length ? [{_sum:true, t:'合計', 2:I.reduce((s,r)=>s+r[2],0)}] : []), {noSort:true, empty:'當日沒有發行'}); }
+  chart('c4b', {type:'line', data:{labels:T, datasets:[{label:'未到期餘額', data:T.map(d=>val('bal',d)), borderColor:css('--s1')}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:0, unit:'億'}});
+  const G = Desk.groupDays(T), tot = (g,k) => g.days.reduce((s,d)=>s+(val(k,d)||0),0);
+  chart('c4f', {type:'bar', data:{labels:G.map(g=>g.key), datasets:[{label:'發行', backgroundColor:css('--s1'), data:G.map(g=>tot(g,'iss'))},{label:'到期', backgroundColor:css('--s3'), data:G.map(g=>tot(g,'due'))}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {short:true, focus:'none'});
+  fold('tb4f', [{k:'d',t:'日期',l:1},{k:'i',t:'發行',u:'億',f:v=>f2(v)},{k:'u',t:'到期',u:'億',f:v=>f2(v)},{k:'n',t:'淨釋出',u:'億',f:v=>v==null ? '–' : f2(v),em:1},{k:'b',t:'餘額',u:'億',f:v=>f2(v)}], T.map(d=>{ const i = val('iss',d), u = val('due',d); return {d, i, u, n:i==null||u==null ? null : u-i, b:val('bal',d)}; }), {sort:'d'});
+  const E = Object.entries(D.due.due).sort(), g = {}; E.forEach(([d,v])=>{ let k = d.slice(0,7); if(G4==='w'){ const x = new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7); k = x.toISOString().slice(0,10); } g[k] = (g[k]||0)+v; });
+  const K = Object.keys(g).sort().slice(0, G4==='w' ? 26 : 26); $('n4d').textContent = `${D.due.asof} 公布的未來到期金額，單位：億元。${G4==='w' ? '每根為一週（標示週一日期），列出未來約半年。' : '每根為一個月。'}日期為名目到期日，遇假日順延。此圖不隨資料日期變動。`;
+  chart('c4d', {type:'bar', data:{labels:K, datasets:[{label:'到期金額', backgroundColor:css('--s3'), data:K.map(k=>g[k])}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {focus:'max'});
+  const N = D.ncda.filter(r=>r[0]===N4 && r[1]<=day).sort((a,b)=>a[1]<b[1]?-1:1).slice(-36); chart('c4n', {type:'line', data:{labels:N.map(r=>r[1]), datasets:[xy(N, 4, '--s1', tenor(N4))]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%'}});
+  fold('tb4n', [{k:'1',t:'發行日',l:1},{k:'2',t:'發行額',u:'億',f:v=>f2(v,0)},{k:'3',t:'得標額',u:'億',f:v=>f2(v,0)},pct('4','加權平均利率',v=>fN(v,3)),{k:'c',t:'較前次',u:'bp',f:v=>fChg(v,2)}], N.map((r,i)=>({...r, c:i ? toBp(r[4]-N[i-1][4]) : null})), {sort:'1'});
+  fold('tb4t', [{k:'0',t:'期別',l:1,f:v=>'財'+esc(v)},{k:'1',t:'標售日',l:1},{k:'3',t:'天期',f:v=>v+'天'},{k:'4',t:'金額',u:'億',f:v=>f2(v,0)},pct('5','決標貼現率',v=>fN(v,3)),pct('6','加權平均投標',v=>fN(v,3)),{k:'7',t:'投標倍數',u:'倍',f:v=>fN(v,2)}], D.tb.filter(r=>r[1]<=day).map(r=>({...r})), {sort:'1'});
+  fold('tb4r', [{k:'d',t:'日期',l:1},{k:'a',t:'當日',u:'億',f:v=>f2(v,0)},{k:'c',t:'本期累積',u:'億',f:v=>f2(v,0)}], D.days.filter(d=>d<=day && val('res',d)!=null).map(d=>({d, a:val('res',d), c:val('resc',d)})), {sort:'d', empty:'這個日期以前沒有資料'});
+}
+
+const L5 = [{k:'x0',t:'隔夜',c:'--c-mkt-o'},{k:'x1',t:'1 週',c:'--s1'},{k:'x2',t:'1 個月',c:'--s2'},{k:'x4',t:'3 個月',c:'--s3'},{k:'x7',t:'6 個月',c:'--s4'},{k:'sofr',t:'SOFR',c:'--muted'}], SEL5 = new Set(['x1','x2','x4','sofr']), H5 = new Set(['30','90','180']), LI = [['10','--muted'],['30','--s1'],['60','--c-iss'],['90','--s2'],['120','--s4'],['150','--c-mkt-o'],['180','--s3']], SELI = new Set(['30','90','180']); let Q5 = 'bond_rp', B5 = '華票';
+buttons('seg5', L5.map(x=>[x.k,x.t])); buttons('seg5q', ['bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg5i', LI.map(x=>[x[0],x[0]+'天'])); buttons('seg5b', [['華票','華票'],['國票','國票']]); buttons('seg5h', Object.keys(HT).map(t=>[t,t+'天']));
+const depAt = (b,day) => { const x = D.fxd[b], L = x.d.filter(r=>r[0]<=day); return L.length ? L[L.length-1] : null; };
+function usdDep(el, day){ table($(el), [{k:'b',t:'銀行',l:1,fx:1}].concat(D.FT.map((t,i)=>({k:'r'+i, t, u:'%', f:v=>fN(v,2)})), {k:'d',t:'最近調整',l:1}), Object.keys(D.fxd).map(b=>{ const r = depAt(b,day), o = {b}; D.FT.forEach((t,i)=>o['r'+i] = r && r[i+1]); o.d = !r ? '沒有資料' : D.fxd[b].d.length>1 ? r[0] : `${r[0]} 起收錄`; return o; }), {noSort:true}); }
+function t5(){
+  seg('seg5', SEL5, t5); seg('seg5q', Q5, v=>{ Q5 = v; t5(); }); seg('seg5b', B5, v=>{ B5 = v; t5(); }); seg('seg5h', H5, t5); seg('seg5i', SELI, t5); const T = Desk.trendDays(), day = Desk.day(), last = D.days[D.days.length-1];
+  trend('c5', L5.filter(x=>SEL5.has(x.k)), T);
+  table($('tb5'), [{k:'d',t:'日期',l:1}].concat(XK.map((k,i)=>({k, t:D.TX[i], g:'TAIFX3', f:v=>fN(v,2)})), {k:'sofr',t:'SOFR',f:v=>fN(v,2)}), T.map(d=>{ const o = {d, sofr:val('sofr',d)}; XK.forEach(k=>o[k] = val(k,d)); return o; }), {sort:'d'});
+  quoteTable('tb5q','n5q','USD',Q5); { const q = qOf('USD','bond_rp').find(x=>x.h===B5), L = quoteTrend('c5h', q, H5, T);
+    $('n5h').textContent = (B5==='華票' ? '華票網站提供最近 1 年，之後逐日累積。' : `國票網站只顯示當下牌告，沒有歷史；自 ${q ? q.d[0][0] : '–'} 起逐日累積，以抓取日表示。`)+(L.length ? L.length===1 ? '目前只有 1 天，圖上是單一點。' : '' : '這段期間沒有資料。'); }
+  { const all = D.days.filter(d=>d<=day && val('i90',d)!=null), e = all[all.length-1], I = T.filter(d=>d<=e); chartNote('c5i', I.length > 1 ? `資料到 ${e}。${SELI.has('10') ? '10 天期會把匯率的小誤差放大，每天跳動很大，請勿看單日數字。' : ''}` : e ? `所選區間還沒有資料，最近一筆是 ${e}，請選較長的區間。` : '這個日期以前沒有資料。');
+  $('c5i').closest('.chartbox').hidden = I.length < 2; if(I.length > 1) trend('c5i', LI.filter(x=>SELI.has(x[0])).map(x=>({k:'i'+x[0], t:x[0]+' 天', c:x[1]})), I); else { const g = $('c5i').closest('.qgrid'); if(g) g.querySelector('.qtab').hidden = true; } }
+  usdDep('tb5d', day===last ? '9999' : day);
+  const M = D.fxd['兆銀'].d, F = [['活存','--c-mkt-o'],['1月','--s1'],['3月','--s2'],['6月','--s3'],['1年','--s4']]; chart('c5d', {type:'line', data:{labels:T, datasets:F.map(([t,c])=>{ const i = D.FT.indexOf(t)+1; return {label:t, stepped:true, borderColor:css(c), data:T.map(d=>{ let v = null; for(const r of M){ if(r[0]<=d) v = r[i]; else break; } return v; })}; })}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'存期'}});
+}
+
+function t6(){
+  const T = Desk.trendDays(), day = Desk.day(); chart('c6', {type:'line', data:{labels:T, datasets:[{label:'美元兌台幣', data:T.map(d=>val('fx',d)), borderColor:css('--s1')}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'元'}});
+  { const G = Desk.groupDays(T).map(g=>({k:g.key, v:g.days.map(d=>val('fv',d)).filter(v=>v!=null)})).filter(g=>g.v.length);
+    chart('c6y', {type:'bar', data:{labels:G.map(g=>g.k), datasets:[{label:'成交金額', backgroundColor:css('--s2'), data:G.map(g=>Math.round(g.v.reduce((a,b)=>a+b,0)/g.v.length*100)/100)}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {short:true}); }
+  fold('tb6x', [{k:'d',t:'日期',l:1},{k:'v',t:'收盤匯率',u:'元',f:v=>fN(v,3),em:1},{k:'c',t:'較前日',u:'元',f:v=>fChg(v,3)},{k:'y',t:'成交金額',u:'億美元',f:v=>f2(v)}], T.filter(d=>val('fx',d)!=null).map(d=>{ const i = IX[d], v = val('fx',d), p = i>0 ? S.fx[i-1] : null; return {d, v, c:p==null ? null : v-p, y:val('fv',d)}; }), {sort:'d', empty:'這段期間沒有資料'});
+  const f = D.fwd[0], N = ['10','30','60','90','120','150','180'], s = f && val('fx', f[0]); if(f){ $('n6f').textContent = `銀行對顧客報價，${f[0]}（央行每月公布一次，不隨資料日期變動）。換匯點＝買賣中價－當日即期收盤 ${fN(s,3)}。單位：元。`;
+    table($('tb6f'), [{k:'t',t:'天期',l:1},{k:'b',t:'買入',f:v=>fN(v,3)},{k:'a',t:'賣出',f:v=>fN(v,3)},{k:'p',t:'換匯點',f:v=>fN(v,3)}], N.map((t,i)=>{ const b = f[1+2*i], a = f[2+2*i], ok = b!=null && a!=null && a-b>=.06 && a-b<=.3; return {t:t+'天', b:ok ? b : null, a:ok ? a : null, p:ok && s!=null ? (a+b)/2-s : null}; }), {noSort:true}); }
+  { const m = Desk.monthsBack(day, 36).slice(0,7), V = D.fxvol.filter(r=>r[0]>m && r[0]<=day.slice(0,7)).map(r=>({m:r[0], u:r[3], p:r[4], a:r[2]*r[3]/r[1], t:r[1], ta:r[2], s:r[5], w:r[6], f:r[7]})), f1 = v => v==null ? '–' : v.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1});
+    chart('c6q', {type:'bar', data:{labels:V.map(r=>r.m), datasets:[{label:'美元兌台幣日均', backgroundColor:css('--s1'), data:V.map(r=>Math.round(r.a*10)/10)}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {});
+    chartNote('c6q', V.length ? `月資料，${V[0].m} 至 ${V[V.length-1].m}，固定列出近 3 年。` : '這段期間沒有資料。');
+    fold('tb6q', [{k:'m',t:'月份',l:1},{k:'a',t:'美元兌台幣日均',u:'推算',f:f1,em:1},{k:'u',t:'美元兌台幣',u:'全月',f:f1},{k:'p',t:'占比',u:'%',f:f1},{k:'ta',t:'全體日均',f:f1},{k:'t',t:'全體',u:'全月',f:f1},{k:'s',t:'即期',u:'全月',f:f1},{k:'w',t:'換匯',u:'全月',f:f1},{k:'f',t:'遠期',u:'全月',f:f1}], V, {sort:'m', empty:'這段期間沒有資料'}); }
+  const m0 = Desk.monthsBack(day, 24).slice(0,7), I = D.fini.filter(r=>r[0]>m0 && r[0]<=day.slice(0,7)), W = D.swap.filter(r=>r[0]>Desk.monthsBack(day,36).slice(0,7) && r[0]<=day.slice(0,7));
+  chart('c6i', {type:'bar', data:{labels:I.map(r=>r[0]), datasets:[{label:'淨匯入', backgroundColor:css('--s1'), data:I.map(r=>r[3])}]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {});
+  table($('tb6i'), [{k:'0',t:'月份',l:1},{k:'3',t:'淨匯入合計',u:'億美元',f:v=>fChg(v,2),em:1},{k:'1',t:'外資',u:'億美元',f:v=>fChg(v,2)},{k:'2',t:'陸資',u:'億美元',f:v=>fChg(v,2)},{k:'y',t:'今年以來',u:'億美元',f:v=>fChg(v,2)},{k:'4',t:'累計匯入',u:'億美元',f:v=>f2(v)}], I.map(r=>{ const Y = D.fini.filter(x=>x[0].slice(0,4)===r[0].slice(0,4) && x[0]<=r[0]); return {...r, y:Y[0][0].endsWith('-01') ? Y.reduce((s,x)=>s+x[3],0) : null}; }), {sort:'0'});
+  const one = (id,i,t,c) => { chart(id, {type:'line', data:{labels:W.map(r=>r[0]), datasets:[xy(W,i,c,t)]}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:2, unit:'億美元'}}); chartNote(id, W.length ? `月底餘額，${W[0][0]} 至 ${W[W.length-1][0]}，固定列出近 3 年。` : '這段期間沒有資料。'); }; one('c6s',1,'換匯餘額','--s1'); one('c6c',2,'外幣拆款餘額','--s2');
+  table($('tb6v'), [{k:'0',t:'季度',l:1,f:v=>esc(v.replace('Q',' 年第 '))+' 季'},{k:'1',t:'淨買匯',u:'億美元',f:v=>fChg(v,2)}], D.interv.slice().reverse().map(r=>({...r})), {noSort:true});
+}
+
+const KINDS = {C:{t:'理監事會', c:'--cal-c', look:'solid'}, F:{t:'FOMC', c:'--cal-n', look:'solid'}, N:{t:'存單標售', c:'--cal-a'}, T:{t:'國庫券標售', c:'--cal-b'}, I:{t:'91／182 天存單發行', c:'--cal-e', look:'quiet'}, E:{t:'存單大額到期', c:'--cal-f', look:'quiet'}};
+const nextDay = d => { const x = new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+1); return x.toISOString().slice(0,10); };
+const EV = (()=>{ if(!D.events) return []; const now = new Date().toISOString().slice(0,10), out = [];
+  for(const [k,d,key,v,n] of D.events){
+    if(k==='F') out.push({d:nextDay(d), k, t:'FOMC 利率決策', x:'台灣時間凌晨公布'+(n ? '，'+n : ''), plan:nextDay(d)>=now, tip:`美國時間 ${d}`});
+    if(k==='C') out.push({d, k, t:'央行理監事會', x:'會後記者會', plan:d>=now});
+    if(k==='I') out.push({d, k, t:tenor(key)+'存單發行', plan:d>=now});
+    if(k==='T'){ const [no,ten] = key.split('|'), r = D.tb.find(x=>x[0]===no.replace(/-(\d)$/,'-0$1')); out.push({d, k, t:`財${no} 期 ${ten} 天`, v:f2(v,0), u:'億', x:r ? `決標 ${fN(r[5],3)}%` : n, plan:!r}); }
+    if(k==='N'){ const is = (n.match(/\d{4}-\d\d-\d\d/)||[])[0], r = D.ncda.find(x=>x[0]===key && x[1]===is); out.push({d, k, t:tenor(key)+'存單', v:f2(v,0), u:'億', x:r ? `得標 ${fN(r[4],3)}%` : n, plan:!r}); } }
+  D.tb.forEach(r=>{ if(!out.some(e=>e.k==='T' && e.d===r[1])) out.push({d:r[1], k:'T', t:`財${r[0].replace('-0','-')} 期 ${r[3]} 天`, v:f2(r[4],0), u:'億', x:`決標 ${fN(r[5],3)}%`}); });
+  const big = Object.entries(D.due.due).sort((a,b)=>b[1]-a[1]).slice(0,20); big.forEach(([d,v])=>out.push({d, k:'E', t:'存單到期', v:f2(v,0), u:'億', tip:`${D.due.asof} 公布的名目到期日，遇假日順延`})); return out; })();
+const closed = d => d>=D.days[0] && d<=D.days[D.days.length-1] && IX[d]==null && new Date(d+'T00:00:00Z').getUTCDay()%6 ? '休市' : '';
+const t7 = () => calendar({kinds:KINDS, events:EV, closed});
+
+// ---------- deposits ----------
+const FULL = {'004':['臺灣銀行','台銀'],'005':['土地銀行','臺灣土地銀行'],'006':['合作金庫','合作金庫銀行','合庫銀行'],'007':['第一銀行','第一商業銀行'],'008':['華南銀行','華南商業銀行'],'009':['彰化銀行','彰化商業銀行'],'017':['兆豐銀行','兆豐國際商業銀行','兆銀'],'018':['農業金庫','全國農業金庫'],'050':['臺灣企銀','臺灣中小企業銀行'],'701':['中華郵政','郵局'],'822':['中國信託','中國信託商業銀行','中信']};
+const MAIN = ['004','017','007','005','006','008','009'], dr = (D.dep||{r:[]}).r, BANKS = [...new Set(dr.map(r=>r[0]))].map(b=>{ const id = b.slice(0,3), n = b.slice(3), f = FULL[id]; return {id, key:b, name:f ? f[0] : n, alias:[n].concat(f||[])}; });
+const bankName = Object.fromEntries(BANKS.map(b=>[b.key,b.name])), mo = t => t==='--' ? 0 : t.endsWith('月') ? parseInt(t,10) : t.endsWith('年') ? parseInt(t,10)*12 : parseInt(t,10)/30.4, tName = t => t==='--' ? '活期' : t.replace(/^(\d+)月$/,'$1 個月').replace(/^(\d+)年$/,'$1 年');
+const wan = q => { const m = /^(\d+)(億|仟萬|佰萬|仟(\d)佰萬)$/.exec(q); return !m ? 0 : m[2]==='億' ? m[1]*1e4 : m[2]==='仟萬' ? m[1]*1e3 : m[2]==='佰萬' ? m[1]*100 : m[1]*1000+m[3]*100; };
+const N3 = v => fN(v,3);
+const ask8 = lookup({input:'q8', button:'b8', out:'out8', what:'銀行', example:'請輸入名稱或代號，例如 臺灣銀行、017。', items:()=>BANKS, show:(x,out)=>{
+  document.querySelectorAll('#fav8 button').forEach(b=>b.classList.toggle('on', b.dataset.v===x.name)); const R = dr.filter(r=>r[0]===x.key), T = {}, big = R.filter(r=>r[3]!=='一般' && r[1]==='定期存款');
+  R.filter(r=>r[3]==='一般').forEach(r=>{ const o = T[r[2]] = T[r[2]] || {t:r[2]}, p = r[1].includes('儲蓄') ? 's' : r[1].startsWith('無實體') ? null : 'g'; if(p){ o[p+'f'] = r[4]; o[p+'v'] = r[5]; } });
+  const tiers = [...new Set(big.map(r=>r[3]))].sort((a,b)=>wan(a)-wan(b)), B = {}; big.forEach(r=>{ (B[r[2]] = B[r[2]] || {t:r[2]})['f'+tiers.indexOf(r[3])] = r[4]; });
+  const ord = o => Object.values(o).sort((a,b)=>mo(a.t)-mo(b.t));
+  out.innerHTML = `<div class="bhead"><b>${esc(x.id)} ${esc(x.name)}</b><span class="bt">台幣牌告｜${esc(D.dep.date)} 讀取</span></div><h3 class="sub-h">一般額度</h3><div class="tw"></div>${tiers.length ? '<h3 class="sub-h">大額定期存款（固定利率）</h3><p class="note">欄名為起存金額。大額利率通常低於一般牌告，實際由銀行議定。</p><div class="tw"></div>' : ''}`;
+  const W = out.querySelectorAll('.tw'), c = (k,t,g) => ({k, t, g, u:'%', f:N3}); table(W[0], [{k:'t',t:'存期',l:1,f:tName},c('gf','固定','定期存款'),c('gv','機動','定期存款'),c('sf','固定','定期儲蓄存款'),c('sv','機動','定期儲蓄存款')], ord(T), {noSort:true});
+  if(tiers.length) table(W[1], [{k:'t',t:'存期',l:1,f:tName}].concat(tiers.map((q,i)=>c('f'+i, q.replace('佰萬','百萬').replace('仟萬','千萬')))), ord(B), {noSort:true}); }});
+$('fav8').innerHTML = MAIN.map(id=>BANKS.find(b=>b.id===id)).filter(Boolean).map(x=>`<button type="button" data-v="${esc(x.name)}">${esc(x.name)}</button>`).join(''); $('fav8').querySelectorAll('button').forEach(b=>b.onclick = ()=>{ $('q8').value = b.dataset.v; ask8(); Desk.syncUrl(); });
+$('f8K').innerHTML = [['定期存款','定期存款'],['定期儲蓄存款','定期儲蓄存款'],['活期存款','活期存款'],['活期儲蓄存款','活期儲蓄存款']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('');
+const TS = ['1月','2月','3月','6月','9月','1年','13月','2年','3年']; $('f8T').innerHTML = TS.map(t=>`<option value="${t}">${tName(t)}</option>`).join(''); $('f8T').value = '1月';
+let R8 = [];
+function t8(){
+  if($('f8K').value==='定期儲蓄存款' && mo($('f8T').value)<12) $('f8T').value = '1年';   // savings time deposits start at one year
+  if($('q8').value.trim()) ask8(); const k = $('f8K').value, dem = k.startsWith('活'), t = dem ? '--' : $('f8T').value, all = $('f8S').value==='all'; $('f8T').disabled = dem;
+  $('n8').textContent = `各銀行向央行申報的牌告利率，${D.dep.date} 讀取。單位：年息 %。牌告利率沒有 1 週的存期，1 週資金請看「台幣利率」的 1 週拆款。`;
+  R8 = dr.filter(r=>r[1]===k && r[2]===t && r[3]==='一般' && (all || MAIN.includes(r[0].slice(0,3)))).map(r=>{ const big = dr.filter(q=>q[0]===r[0] && q[1]===k && q[2]===t && q[3]!=='一般').sort((a,b)=>wan(a[3])-wan(b[3]))[0]; return {id:r[0].slice(0,3), b:bankName[r[0]], f:r[4], v:r[5], q:big ? big[3].replace('佰萬','百萬').replace('仟萬','千萬') : '–', bf:big ? big[4]==null ? big[5] : big[4] : null}; });
+  $('n8r').textContent = `${k}${dem ? '' : '，'+tName(t)}，一般額度，共 ${R8.length} 家。${dem ? '' : '大額為該行最低一級的大額利率。'}點選任一列可查看該銀行全部存期。`;
+  table($('tb8r'), [{k:'id',t:'代號',l:1},{k:'b',t:'銀行',l:1,fx:1}].concat(dem ? [] : [pct('f','固定利率',N3)], [pct('v','機動利率',N3)], dem ? [] : [{k:'q',t:'大額門檻',l:1,sv:r=>wan(r.q.replace('百萬','佰萬').replace('千萬','仟萬'))},pct('bf','大額利率',N3)]), R8, {sort:dem ? 'v' : 'f', onClick:r=>{ $('q8').value = r.b; ask8(); Desk.syncUrl(); $('q8').scrollIntoView({block:'center'}); }, empty:'沒有銀行公告這個存期'});
+  usdDep('tb8u', '9999');
+}
+['f8K','f8T','f8S'].forEach(i=>$(i).onchange = ()=>{ t8(); Desk.syncUrl(); });
+$('b8c').onclick = ()=>csv(`臺幣美元資金分析_銀行存款_${D.dep.date}.csv`, ['代號','銀行','固定利率(%)','機動利率(%)','大額門檻','大額利率(%)'], R8.map(r=>[r.id,r.b,r.f,r.v,r.q,r.bf]));
+
+const SRC = [['隔夜拆款利率','on','中央銀行','https://www.cbc.gov.tw/tw/lp-641-1.html','每日'],['1–3 週拆款利率','call','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['貨幣市場月平均利率','mm','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['TAIBIR 01、02','taibir2','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_main03_8','每日'],['國庫券附條件成交','tbrp','集保結算所','https://www.tdcc.com.tw/portal/zh/tcWeb/tc_05sat_tb_issue','每日'],
+  ['存單餘額、發行與到期','omo','中央銀行','https://www.cbc.gov.tw/tw/lp-1173-1.html','每日'],['存單標售結果','ncda','中央銀行','https://www.cbc.gov.tw/tw/cp-1008-162772-42520-1.html','每月'],['存單申購利率','cdrate','中央銀行','https://www.cbc.gov.tw/tw/cp-1008-149599-d8e36-1.html','不定期'],['政策利率','policy','中央銀行','https://www.cbc.gov.tw/tw/lp-640-1.html','不定期'],['國庫券標售結果','tb','中央銀行','https://www.cbc.gov.tw/tw/lp-302-1.html','不定期'],['銀行超額準備','reserve','華南票券行情日報','https://www.cbf.com.tw/','每日'],
+  ['同業牌告：華票','q華票','華南票券','https://www.cbf.com.tw/','每日'],['同業牌告：國票','q國票','國際票券','https://www.ibfc.com.tw/','每日'],['同業牌告：兆銀','q兆銀','兆豐銀行','https://www.megabank.com.tw/','每日'],['同業牌告：土銀','q土銀','土地銀行','https://rate.landbank.com.tw/','每日'],
+  ['TAIFX3','taifx','彰化銀行、農業金庫','https://www.agribank.com.tw/Taifx?itemid=1&mid=324','每日'],['SOFR','sofr','紐約聯邦準備銀行','https://www.newyorkfed.org/markets/reference-rates/sofr','每日'],['美元存款：兆銀','f兆銀','兆豐銀行','https://www.megabank.com.tw/','每日'],['美元存款：土銀','f土銀','土地銀行','https://rate.landbank.com.tw/','每日'],['美元存款：農業金庫','f農業金庫','農業金庫','https://www.agribank.com.tw/','每日'],
+  ['美元兌台幣收盤匯率','fx','中央銀行','https://www.cbc.gov.tw/tw/lp-645-1.html','每日'],['遠期匯率','fwd','中央銀行統計資料庫','https://cpx.cbc.gov.tw/','每月'],['美元兌台幣每日成交金額','fxday','台北外匯市場發展基金會','https://www.tpefx.com.tw/web/service/service.jsp','每日'],['外匯交易量','fxvol','中央銀行','https://www.cbc.gov.tw/tw/lp-302-1.html','每月'],['外資資金進出','fini','金融監督管理委員會','https://www.fsc.gov.tw/ch/home.jsp?id=96&parentpath=0,2','每月'],['換匯與外幣拆款餘額','swapbal','中央銀行','https://www.cbc.gov.tw/tw/lp-4197-1.html','每月'],['央行買賣外匯淨額','interv','中央銀行','https://www.cbc.gov.tw/tw/lp-6305-1.html','每季'],['台幣存款牌告','dep','中央銀行金融機構牌告利率','https://cpx.cbc.gov.tw/BIRWEB/','每日'],['行事曆','events','中央銀行、財政部、美國聯準會','https://www.cbc.gov.tw/tw/lp-1174-1.html','每季']];
+function t9(){
+  table($('tb9'), [{k:'n',t:'資料',l:1,fx:1},{k:'s',t:'來源',l:1,f:(v,r)=>`<a style="color:var(--accent)" href="${esc(r.u)}" target="_blank" rel="noopener">${esc(v)}</a>`},{k:'q',t:'公布頻率',l:1},{k:'a',t:'資料起',l:1},{k:'b',t:'資料到',l:1},{k:'c',t:'筆數',u:'期',f:fI},{k:'o',t:'最近成功更新',l:1},{k:'e',t:'狀態',l:1,f:v=>v ? '<span class="up">更新失敗，沿用舊資料</span>' : '正常'}], SRC.map(([n,k,s,u,q])=>{ const x = D.src[k] || {c:['–','–',0]}, z = v => /^\d{8}$/.test(v) ? `${v.slice(0,4)}-${v.slice(4,6)}-${v.slice(6)}` : String(v||'–').replace('M','-'); return {n, s, u, q, a:z(x.c[0]), b:z(x.c[1]), c:x.c[2], o:x.ok||'–', e:x.e}; }), {noSort:true});
+  table($('tb9x'), [{k:'0',t:'資料',l:1,fx:1},{k:'1',t:'原因',l:1},{k:'2',t:'替代參考',l:1}], [['票券、公司債 RP 每日成交利率','沒有可引用的公開每日資料；櫃買中心網站條款要求先取得同意','TAIBIR 02、同業 RP 牌告、公債附條件月平均'],['美元兌台幣上午 11 點定盤匯率','沒有找到可引用的公開每日資料','台北外匯下午收盤匯率'],['外資每日匯出入金額','主管機關只按月公布','每月淨匯入'],['外資買賣超（上市）','證交所網站條款要求先取得同意','每月淨匯入'],['TAIBOR','銀行公會條款要求先取得同意','隔夜拆款、TAIBIR'],['臺灣銀行、第一銀行網站牌告','網站不允許程式讀取','台幣改用央行彙整的牌告；美元改列兆銀、土銀、農業金庫'],['1 週定期存款','各銀行向央行申報的牌告沒有 1 週存期','1 週拆款；美元有 1 週定存牌告'],['美元拆款成交利率','台北外匯經紀公司未公開','TAIFX3 定盤利率'],['兆銀美元票券、債券 RP 牌告','該行美元票券報價停在 2024-12-20；美元債券 RP 欄位每天換日期，數字卻與這組舊報價完全相同','華票、國票的美元牌告']].map(r=>({...r})), {noSort:true});
+  $('txt9').innerHTML = `<p class="note">牌告利率為各機構公告的參考價，實際交易以議定為準。本站數字僅供參考，不構成投資建議。遠期匯率原始檔有 ${fI(D.fwbad)} 組數字明顯有誤（例如 30.99 記為 3.99），計算換匯隱含利率時已剔除，未自行修補。農業金庫最新一日的 TAIFX3 若與前一日完全相同，可能尚未更新，先不採用。</p><p class="note">The SOFR data is subject to the Terms of Use posted at newyorkfed.org. The New York Fed is not responsible for publication of the SOFR data by 臺幣美元資金分析, does not sanction or endorse any particular republication, and has no liability for your use.</p>`;
+}
+
+// source of each figure in the strip: [short name shown, full wording on hover]
+const RS = {on:['央行','隔夜拆款加權平均利率，中央銀行公布'], s30:['TAIBIR','TAIBIR 02 30 天定盤利率，集保結算所公布'], bal:['央行','央行存單未到期餘額，中央銀行公布'], fx:['央行','台北外匯經紀公司收盤匯率，中央銀行公布'], x2:['TAIFX3','TAIFX3 1 個月定盤利率（台北美元拆款），取自彰化銀行、農業金庫']};
+const rib = (t, k, d, day) => { const a = at(k, day); return a && {t, s:`${RS[k][0]}\n${md(a.d)}`, y:fN(a.v, d), title:`${RS[k][1]}，${a.d}`, a}; };
+Desk.start({name:'臺幣美元資金分析', key:'fund', updated:D.updated, days:D.days, dayWord:'營業日', range0:'3', src:{all:'中央銀行、集保結算所等，見「資料來源」', t3:'集保結算所、中央銀行、各票券商牌告', t4:'中央銀行', t5:'彰化銀行、農業金庫、紐約聯準銀行等', t6:'中央銀行、台北外匯市場發展基金會、金管會', t7:'中央銀行、財政部、美國聯準會', t8:'中央銀行牌告利率查詢、各銀行網站'},
+  byRange:['t1','t2','t3','t4','t5','t6'], toc:['t2','t3','t4','t5','t6'], ask:{t8:{q:'q8', k:'f8K', t:'f8T', s:'f8S'}}, pages:{t1, t2, t3, t4, t5, t6, t7, t8, t9},
+  glossary:{'TAIBIR':'台灣短期票券指標利率。01 是初級市場（發行），02 是次級市場（買賣），由集保結算所依票券商報價計算。','TAIFX3':'台北外幣拆款定盤利率，境內銀行間美元拆款的參考利率。','牌告':'金融機構公告的參考利率，不是成交價。','RP':'附買回：賣出債票券並約定日後買回，等於以債票券為擔保借入資金。'}, headTips:{'牌告利率':'牌告'},
+  ribbon:day=>[['隔夜拆款','on',4],['票券 30 天','s30',4],['存單餘額','bal',0],['美元/台幣','fx',3],['美元 1 個月','x2',4]].map(([t,k,d])=>{ const r = rib(t,k,d,day); if(!r) return null; const c = r.a.p==null ? null : r.a.v-r.a.p, o = {t, s:r.s, y:k==='bal' ? f2(r.a.v,0) : r.y, title:r.title}; return k==='bal' ? {...o, ch:c, d:0, unit:'億'} : k==='fx' ? {...o, ch:c, d:3, unit:'元'} : {...o, ch:c==null ? null : toBp(c)}; }).filter(Boolean),
+  search:(q,score)=>[['銀行存款', BANKS.map(x=>({b:x.id, t:x.name, x:'台幣牌告', s:Math.max(score(q, x.id, x.name), ...x.alias.map(a=>score(q, x.id, a))), go:()=>{ $('q8').value = x.name; Desk.go('t8'); }})).filter(x=>x.s).sort((a,b)=>b.s-a.s).slice(0,6)]]});
+})();

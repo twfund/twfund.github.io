@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>臺幣美元資金分析</title>
+<meta name="claude:search" content="臺灣貨幣市場的資料儀表板：台幣與美元的拆款、票券、附條件交易與存款利率，央行存單操作，美元兌台幣匯率與外資資金進出。上方有行情列，左側有目錄，可選日期與統計期間，查看圖表、表格與行事曆，也可查詢各銀行存款利率。">
+<meta name="description" content="臺灣貨幣市場：台幣與美元的拆款、票券、附條件、存款利率與央行操作">
+<meta property="og:type" content="website"><meta property="og:url" content="https://twbond.github.io/twfund/"><meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="臺幣美元資金分析"><meta property="og:description" content="臺灣貨幣市場：台幣與美元的拆款、票券、附條件、存款利率與央行操作">
+<meta name="theme-color" content="#0c1a2b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%230c1a2b'/%3E%3Cpath d='M6 24C9 14 15 10 26 8' fill='none' stroke='%238fbcf5' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='8' r='3' fill='%23e3b34c'/%3E%3C/svg%3E">
+<script>try{ var th = localStorage.getItem('fundTheme'); if(th==='light' || th==='dark') document.documentElement.dataset.theme = th; }catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="desk.css">
+<style>
+:root{--cal-n:#1f6f9f}   /* white text on the FOMC block: 5.5 to 1 */
+.chartbox + .tw,.qwrap + .tw{margin-top:20px}
+.chartbox[hidden]{display:none}
+.more{align-items:center;min-height:36px;padding:0 18px;font:inherit;font-size:13px;font-weight:600;color:var(--accent);background:var(--card);border:1px solid var(--line-strong);border-radius:var(--radius);cursor:pointer}
+.more:hover{border-color:var(--accent)} .more:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media screen and (max-width:900px){.ribbon .s{white-space:pre-line}}   /* source, then date, on two lines */
+@media screen and (max-width:640px){.more{min-height:44px}}
+@media print{.more{display:none}} body.pdf-mode .more{display:none}
+</style>
+</head>
+<body>
+<div id="boot" role="status"><b>臺幣美元資金分析</b><i></i><span>正在載入資料，請稍候…</span></div>
+<a class="skip" href="#maincol">跳到主要內容</a>
+<header>
+  <h1>臺幣美元資金分析</h1>
+  <div class="mast">
+    <button type="button" class="mbtn" id="navBtn" aria-controls="nav" aria-expanded="false"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12"/></svg>目錄</button>
+    <button type="button" class="brand" id="homeBtn" title="回到總覽">臺幣美元資金分析</button>
+    <div class="ribbon" id="ribbon" role="group" aria-label="重點行情"></div>
+    <div class="mtools">
+      <button type="button" class="mbtn" id="findBtn" aria-label="搜尋銀行或頁面" aria-haspopup="dialog"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg><span>搜尋銀行</span><kbd id="findKey">Ctrl K</kbd></button>
+      <button type="button" class="mbtn" id="themeBtn"></button>
+    </div>
+  </div>
+  <div class="hrow">
+    <div id="ptitle" aria-hidden="true">總覽</div>
+    <div class="ctrls">
+      <div class="join bydate" role="group" aria-label="資料日期">
+        <button type="button" class="btn" id="dPrev" aria-label="前一個營業日" title="前一個營業日"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button>
+        <input type="date" id="selDateIn" aria-label="資料日期">
+        <button type="button" class="btn" id="dNext" aria-label="下一個營業日" title="下一個營業日"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg></button>
+        <button type="button" class="btn" id="dLast" title="回到最新資料日期">最新</button>
+      </div>
+      <select id="selDate" hidden></select>
+      <div class="seg rng bydate" id="rngSeg" role="group" aria-label="統計期間"><button type="button" data-r="1d">當天</button><button type="button" data-r="3d">3日</button><button type="button" data-r="5d">5日</button><button type="button" data-r="1">1月</button><button type="button" data-r="3">3月</button><button type="button" data-r="6">6月</button><button type="button" data-r="ytd">今年</button><button type="button" data-r="12">1年</button><button type="button" data-r="36">3年</button><button type="button" data-r="60">5年</button><button type="button" data-r="custom">自訂</button></div>
+      <span class="rngsel bydate"><select id="selRange" aria-label="統計期間">
+          <option value="1d" selected>當天</option>
+          <option value="3d">近 3 天</option>
+          <option value="5d">近 5 天</option>
+          <option value="1">近 1 個月</option>
+          <option value="3">近 3 個月</option>
+          <option value="6">近 6 個月</option>
+          <option value="ytd">今年以來</option>
+          <option value="12">近 1 年</option>
+          <option value="36">近 3 年</option>
+          <option value="60">近 5 年</option>
+          <option value="custom">自訂區間…</option>
+        </select></span>
+      <span class="bydate" id="customRange" style="display:none">
+        <input type="date" id="dFrom" aria-label="起始日期"> 至 <input type="date" id="dTo" aria-label="結束日期">
+      </span>
+      <div class="join" role="group" aria-label="列印">
+        <select id="selOrient" aria-label="列印方向"><option value="portrait">A4 直向</option><option value="landscape">A4 橫向</option></select>
+        <button type="button" class="btn" id="bPrint" title="把目前這一頁輸出成 A4 PDF 檔，可直接寄送或列印">列印 / PDF</button>
+      </div>
+    </div>
+  </div>
+  <div id="navBack"></div>
+  <nav id="nav" aria-label="目錄">
+    <div id="toc" role="group" aria-label="本頁內容"></div>
+    <span class="nh" aria-hidden="true">市場</span>
+    <button data-t="t1" class="on">總覽</button>
+    <button data-t="t2">台幣利率</button>
+    <button data-t="t3">票券與 RP</button>
+    <button data-t="t4">央行操作</button>
+    <button data-t="t5">美元利率</button>
+    <button data-t="t6">匯率與外資</button>
+    <span class="ngap" aria-hidden="true"></span>
+    <span class="nh" aria-hidden="true">日程</span>
+    <button data-t="t7">行事曆</button>
+    <span class="ngap" aria-hidden="true"></span>
+    <span class="nh" aria-hidden="true">查詢</span>
+    <button data-t="t8">銀行存款</button>
+    <button data-t="t9">資料來源</button>
+  </nav>
+  <div id="qbar" aria-label="資料日期與統計期間">
+    <label class="c"><span class="ql">資料日期</span><input type="date" id="qDate" aria-label="資料日期"></label>
+    <label class="c"><span class="ql">統計期間</span><select id="qRange" aria-label="統計期間"></select></label>
+    <span class="c" id="qCustom" hidden><input type="date" id="qFrom" aria-label="起始日期"> 至 <input type="date" id="qTo" aria-label="結束日期"></span>
+    <button type="button" class="qtab" id="qTab" title="開啟目錄（換頁籤）"></button>
+    <span id="qPage"></span>
+  </div>
+</header>
+<dialog id="find" aria-label="搜尋">
+  <input type="text" id="findIn" role="combobox" aria-expanded="true" aria-controls="findList" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-label="搜尋銀行或頁面" placeholder="輸入銀行名稱、代號或頁面">
+  <div id="findList" role="listbox" aria-label="搜尋結果"></div>
+  <div id="findNone" role="status" hidden></div>
+</dialog>
+
+<main id="maincol" tabindex="-1">
+  <div class="print-only phead" id="phead"></div>
+  <div class="ctx"><span id="asof"></span><span id="meta"></span><span id="dateNote" role="status"></span></div>
+  <div id="warn"></div>
+
+  <section class="tab on" id="t1">
+    <div class="kpis" id="kpi1"></div>
+    <div class="grid2">
+    <div class="card">
+      <h2>台幣期限曲線：TAIBIR 02</h2>
+      <p class="note">票券次級市場定盤利率，單位：%。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c1t"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>美元期限曲線：TAIFX3</h2>
+      <p class="note">台北美元拆款定盤利率，單位：%。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c1u"></canvas></div>
+    </div>
+    </div>
+    <div class="card">
+      <h2>今日變動</h2>
+      <p class="note">只列成交或定盤數字；同業牌告在「票券與 RP」。各項公布時間不同，請看「資料日期」欄。</p>
+      <div class="tw" id="tb1"></div>
+    </div>
+    <div class="card">
+      <h2>央行存單未到期餘額</h2>
+      <p class="note">餘額增加代表央行收回資金，減少代表資金回到市場。單位：億元。</p>
+      <div class="chartbox"><canvas id="c1b"></canvas></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t2">
+    <div class="card">
+      <h2>利率走勢（%）</h2>
+      <div class="seg" id="seg2" role="group" aria-label="利率項目（可複選）"></div>
+      <p class="note" data-short="1 週拆款每月公布一次，最新月份之後沒有數字。">項目可複選。1 週拆款由央行每月公布一次，最新月份之後沒有數字。</p>
+      <div class="chartbox"><canvas id="c2"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>每日數據</h2>
+      <p class="note">單位：%。「–」代表當天沒有成交或尚未公布。</p>
+      <div class="tw scroll" id="tb2"></div>
+    </div>
+    <div class="card">
+      <h2>月平均利率（%）</h2>
+      <div class="seg" id="seg2m" role="group" aria-label="利率項目（可複選）"></div>
+      <p class="note">央行「貨幣市場利率」，為成交加權平均，每月公布一次。</p>
+      <div class="chartbox"><canvas id="c2m"></canvas></div>
+      <div class="tw scroll" id="tb2m"></div>
+    </div>
+    <div class="grid2">
+    <div class="card">
+      <h2>央行存單申購利率</h2>
+      <p class="note">利率調整紀錄，單位：%。生效日起適用。</p>
+      <div class="tw" id="tb2c"></div>
+    </div>
+    <div class="card">
+      <h2>央行政策利率</h2>
+      <p class="note">最近 12 次調整，單位：%。</p>
+      <div class="tw" id="tb2p"></div>
+    </div>
+    </div>
+  </section>
+
+  <section class="tab" id="t3">
+    <div class="card">
+      <h2>票券定盤利率：TAIBIR</h2>
+      <div class="seg" id="seg3t" role="group" aria-label="天期"></div>
+      <p class="note">TAIBIR 01 為初級市場（發行）、02 為次級市場（買賣）的定盤利率，由集保結算所公布。單位：%。</p>
+      <div class="chartbox"><canvas id="c3"></canvas></div>
+      <div class="tw" id="tb3"></div>
+    </div>
+    <div class="card">
+      <h2>同業牌告利率</h2>
+      <div class="seg" id="seg3q" role="group" aria-label="報價項目"></div>
+      <p class="note" id="n3q"></p>
+      <div class="tw" id="tb3q"></div>
+      <div class="chartbox" style="height:262px"><canvas id="c3q"></canvas></div>
+      <p class="note" id="n3r"></p>
+    </div>
+    <div class="card">
+      <h2>華票牌告走勢（%）</h2>
+      <div class="seg" id="seg3h" role="group" aria-label="天期（可複選）"></div>
+      <p class="note" id="n3h"></p>
+      <div class="chartbox"><canvas id="c3h"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>附條件成交利率（RP）</h2>
+      <p class="note" data-short="實際成交，與上方牌告分開看。">實際成交，與上方牌告分開看。公債附條件為央行月平均；國庫券附條件為集保當日成交。票券、公司債附條件沒有可引用的每日公開成交資料。</p>
+      <div class="chartbox"><canvas id="c3r"></canvas></div>
+      <h3 class="sub-h">國庫券附條件（集保）</h3>
+      <div class="tw" id="tb3r"></div>
+    </div>
+    <div class="grid2">
+    <div class="card">
+      <h2>可轉讓定存單：次級成交</h2>
+      <p class="note">央行月平均，單位：%。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c3n"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>可轉讓定存單：土地銀行牌告</h2>
+      <p class="note" id="n3n"></p>
+      <div class="tw" id="tb3n"></div>
+    </div>
+    </div>
+  </section>
+
+  <section class="tab" id="t4">
+    <div class="kpis" id="kpi4"></div>
+    <div class="card">
+      <h2>存單未到期餘額（億元）</h2>
+      <div class="chartbox"><canvas id="c4b"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>發行與到期</h2>
+      <p class="note">單位：億元。到期大於發行，代表當日釋出資金；區間超過半年時按月合計。</p>
+      <div class="chartbox"><canvas id="c4f"></canvas></div>
+    </div>
+    <div class="grid2">
+    <div class="card">
+      <h2>當日發行</h2>
+      <p class="note" id="n4i"></p>
+      <div class="tw" id="tb4i"></div>
+    </div>
+    <div class="card">
+      <h2>當日資金效果</h2>
+      <p class="note">單位：億元。淨釋出＝到期－發行。</p>
+      <div class="tw scroll" id="tb4f"></div>
+    </div>
+    </div>
+    <div class="card">
+      <h2>未來到期分布</h2>
+      <div class="seg" id="seg4d" role="group" aria-label="分組"></div>
+      <p class="note" id="n4d"></p>
+      <div class="chartbox"><canvas id="c4d"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>定期存單標售結果</h2>
+      <div class="seg" id="seg4n" role="group" aria-label="天期"></div>
+      <p class="note">加權平均得標利率，日期為發行日。單位：%。</p>
+      <div class="chartbox"><canvas id="c4n"></canvas></div>
+      <div class="tw scroll" id="tb4n"></div>
+    </div>
+    <div class="card">
+      <h2>國庫券標售結果</h2>
+      <p class="note">單位：金額億元、利率 %。列出近 3 年，不隨統計期間變動。</p>
+      <div class="tw scroll" id="tb4t"></div>
+    </div>
+    <div class="card">
+      <h2>銀行超額準備</h2>
+      <p class="note" data-short="取自華南票券每日行情日報，逐日累積中。單位：億元。">取自華南票券每日行情日報，只提供最近約 19 份，之後逐日累積。單位：億元。</p>
+      <div class="tw scroll" id="tb4r"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t5">
+    <div class="card">
+      <h2>台北美元拆款：TAIFX3（%）</h2>
+      <div class="seg" id="seg5" role="group" aria-label="天期（可複選）"></div>
+      <p class="note" data-short="TAIFX3 資料自 2025-12-31 起。">SOFR 為美國隔夜擔保融資利率，一般比台北晚一天公布。TAIFX3 資料自 2025-12-31 起。</p>
+      <div class="chartbox"><canvas id="c5"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>每日數據</h2>
+      <p class="note">單位：%。</p>
+      <div class="tw scroll" id="tb5"></div>
+    </div>
+    <div class="card">
+      <h2>同業美元牌告利率</h2>
+      <div class="seg" id="seg5q" role="group" aria-label="報價項目"></div>
+      <p class="note" id="n5q"></p>
+      <div class="tw" id="tb5q"></div>
+    </div>
+    <div class="card">
+      <h2>美元債券 RP 牌告走勢（%）</h2>
+      <div class="seg" id="seg5b" role="group" aria-label="報價行"></div>
+      <div class="seg" id="seg5h" role="group" aria-label="天期（可複選）"></div>
+      <p class="note" id="n5h"></p>
+      <div class="chartbox"><canvas id="c5h"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>換匯隱含美元利率（%，估算）</h2>
+      <div class="seg" id="seg5i" role="group" aria-label="天期（可複選）"></div>
+      <p class="note" data-short="用遠期匯率推算的境內美元資金成本，僅供參考；遠期匯率每月公布一次。">以台幣利率加上換匯成本推算的美元資金成本：美元利率＝〔（1＋台幣利率×天數÷365）×即期匯率÷遠期匯率－1〕×360÷天數。台幣利率用同天期 TAIBIR 02，遠期匯率用央行公布的銀行買賣中價。高於 TAIFX3 代表從換匯取得美元較貴。遠期匯率每月公布一次；原始檔數字有誤的日子已剔除。</p>
+      <div class="chartbox"><canvas id="c5i"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>美元存款牌告利率</h2>
+      <p class="note">單位：%。兆銀（兆豐銀行）有過去 3 年紀錄，其他銀行自 2026-12 起累積。</p>
+      <div class="tw" id="tb5d"></div>
+      <h3 class="sub-h">兆銀走勢（%）</h3>
+      <div class="chartbox"><canvas id="c5d"></canvas></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t6">
+    <div class="card">
+      <h2 data-toc="美元兌台幣收盤匯率">美元兌台幣收盤匯率（台北外匯）</h2>
+      <p class="note" data-short="台北外匯經紀公司的銀行間收盤匯率，央行每個營業日下午 4 至 5 點公布。單位：元，上升代表台幣貶值。">台北外匯經紀公司的銀行間成交收盤匯率，央行每個營業日下午 4 至 5 點公布。單位：元，上升代表台幣貶值。這是收盤匯率，不是上午 11 點的定盤匯率。</p>
+      <div class="chartbox"><canvas id="c6"></canvas></div>
+      <h3 class="sub-h">每日成交金額（億美元）</h3>
+      <p class="note">只含台北外匯經紀公司的銀行間成交，不含元太外匯。區間較長時，圖改為每月的日平均。</p>
+      <div class="chartbox" style="height:220px"><canvas id="c6y"></canvas></div>
+      <div class="tw scroll" id="tb6x"></div>
+    </div>
+    <div class="card">
+      <h2>外匯交易量（每月，億美元）</h2>
+      <p class="note" data-short="圖為美元兌台幣平均每日交易量（推算），含換匯與遠期，不是新聞報導的每日成交金額。">圖為美元兌台幣平均每日交易量，由央行公布的全體日均乘以美元兌台幣占比推算。範圍包含即期、換匯、遠期，以及銀行與顧客、與國外銀行的交易，所以比新聞報導的每日銀行間成交金額大很多，兩者不能比較。即期、換匯、遠期三欄是所有幣別合計。央行約在次月 22 日公布。</p>
+      <div class="chartbox"><canvas id="c6q"></canvas></div>
+      <div class="tw scroll" id="tb6q"></div>
+    </div>
+    <div class="card">
+      <h2>遠期匯率</h2>
+      <p class="note" id="n6f"></p>
+      <div class="tw" id="tb6f"></div>
+    </div>
+    <div class="card">
+      <h2>外資資金淨匯入（億美元）</h2>
+      <p class="note" data-short="含陸資，每月公布。正數為匯入、負數為匯出。">含陸資，金管會每月公布。正數為匯入、負數為匯出。今年以來為各月加總，可能與公布值差 0.01–0.02。2024-06 之前的新聞稿沒有附檔，無法取得。</p>
+      <div class="chartbox"><canvas id="c6i"></canvas></div>
+      <div class="tw scroll" id="tb6i"></div>
+    </div>
+    <div class="grid2">
+    <div class="card">
+      <h2>央行換匯餘額（億美元）</h2>
+      <p class="note">央行與銀行承作的台幣兌美元換匯交易，月底餘額。增加代表境內美元需求上升。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c6s"></canvas></div>
+    </div>
+    <div class="card">
+      <h2>外幣拆款餘額（億美元）</h2>
+      <p class="note">央行拆給銀行的外幣，月底餘額。</p>
+      <div class="chartbox" style="height:262px"><canvas id="c6c"></canvas></div>
+    </div>
+    </div>
+    <div class="card">
+      <h2>央行買賣外匯淨額</h2>
+      <p class="note">每季公布，單位：億美元。正數為淨買匯、負數為淨賣匯。</p>
+      <div class="tw" id="tb6v"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t7">
+    <div class="nx" id="calNext" role="group" aria-label="各類別的下一個事件"></div>
+    <div class="card">
+      <h2>月曆</h2>
+      <p class="note">虛線框為預定事件，日期以主辦單位最新公告為準。存單到期只列金額最大的 20 天，為名目到期日，遇假日順延。</p>
+      <div class="calbar">
+        <b id="calTitle" aria-live="polite"></b>
+        <div class="row"><div class="seg" id="calNav"><button data-v="-1" aria-label="上個月">‹</button><button data-v="0">本月</button><button data-v="1" aria-label="下個月">›</button></div></div>
+        <div class="row calkinds"><div id="calKind" class="seg" role="group" aria-label="事件類別（可複選）"></div></div>
+      </div>
+      <div id="cal"></div>
+      <div id="calAg"></div>
+      <div id="calD"></div>
+    </div>
+    <div class="card">
+      <h2>未來 30 天</h2>
+      <p class="note" id="calUpNote"></p>
+      <div class="agl" id="calUp"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t8">
+    <div class="card" data-lookup="q8">
+      <h2>台幣存款：選銀行</h2>
+      <p class="note" id="n8"></p>
+      <div class="row">
+        <input type="text" id="q8" aria-label="銀行名稱或代號" placeholder="例如 臺灣銀行、017">
+        <button type="button" class="btn" id="b8">查詢</button>
+      </div>
+      <div class="row qk"><span class="note">常用：</span><div class="seg" id="fav8"></div></div>
+      <div id="out8" aria-live="polite"></div>
+    </div>
+    <div class="card long">
+      <h2>台幣存款：選天期看排名</h2>
+      <p class="note" id="n8r"></p>
+      <div class="row">
+        <label class="c">存款別 <select id="f8K"></select></label>
+        <label class="c">天期 <select id="f8T"></select></label>
+        <label class="c">範圍 <select id="f8S"><option value="">常用 7 家</option><option value="all">全部金融機構</option></select></label>
+        <button type="button" class="btn" id="b8c">匯出 Excel（CSV）</button>
+      </div>
+      <div class="tw scroll long" id="tb8r"></div>
+    </div>
+    <div class="card">
+      <h2>美元存款牌告</h2>
+      <p class="note">單位：%。臺灣銀行、第一銀行的網站不允許程式讀取，未列入。</p>
+      <div class="tw" id="tb8u"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t9">
+    <div class="card">
+      <h2>各項資料的來源與更新情形</h2>
+      <p class="note">「資料到」是目前收錄的最後一筆日期。牌告類沒有歷史資料，從開始收錄的日子起累積。</p>
+      <div class="tw long" id="tb9"></div>
+    </div>
+    <div class="card">
+      <h2>沒有收錄的資料</h2>
+      <div class="tw" id="tb9x"></div>
+    </div>
+    <div class="card">
+      <h2>使用說明與聲明</h2>
+      <div id="txt9"></div>
+    </div>
+  </section>
+
+</main>
+<script src="data/data.js"></script>
+<script src="desk.js"></script>
+<script src="app.js"></script>
+<script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
+</body>
+</html>
