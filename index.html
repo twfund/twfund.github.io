@@ -24,7 +24,6 @@
 @media screen and (max-width:900px){.ribbon .s{white-space:pre-line}}   /* source, then date, on two lines */
 @media screen and (max-width:640px){.more{min-height:44px}}
 .tw[hidden]{display:none} .fold{margin-top:16px} .fold + .tw{margin-top:12px} #seg2m{margin:4px 0 12px}
-@media print{.card.shut:not(:has(canvas)){display:none}} body.pdf-mode .card.shut:not(:has(canvas)){display:none}   /* a closed table on its own is left out of the PDF */
 @media print{.more{display:none}} body.pdf-mode .more{display:none}
 </style>
 </head>
@@ -142,12 +141,8 @@
     <div class="card">
       <h2>利率走勢（%）</h2>
       <div class="seg" id="seg2" role="group" aria-label="利率項目（可複選）"></div>
-      <p class="note" data-short="1 週拆款每月公布一次，最新月份之後沒有數字。">項目可複選。1 週拆款由央行每月公布一次，最新月份之後沒有數字。</p>
+      <p class="note" data-short="1 週拆款每月公布一次，最新月份之後沒有數字。">項目可複選。1 週拆款由央行每月公布一次，最新月份之後沒有數字。每日數據表中的「–」代表當天沒有成交或尚未公布。</p>
       <div class="chartbox"><canvas id="c2"></canvas></div>
-    </div>
-    <div class="card">
-      <h2>每日數據</h2>
-      <p class="note">單位：%。「–」代表當天沒有成交或尚未公布。</p>
       <div class="tw scroll" id="tb2"></div>
     </div>
     <div class="card">
@@ -267,12 +262,8 @@
     <div class="card">
       <h2>台北美元拆款：TAIFX3（%）</h2>
       <div class="seg" id="seg5" role="group" aria-label="天期（可複選）"></div>
-      <p class="note" data-short="TAIFX3 資料自 2025-12-31 起。">SOFR 為美國隔夜擔保融資利率，一般比台北晚一天公布。TAIFX3 資料自 2025-12-31 起。</p>
+      <p class="note" data-short="TAIFX3 資料自 2025-12-31 起。">SOFR 為美國隔夜擔保融資利率，一般比台北晚一天公布。TAIFX3 資料自 2025-12-31 起。每日數據表中的「–」代表當天沒有報價或尚未公布。</p>
       <div class="chartbox"><canvas id="c5"></canvas></div>
-    </div>
-    <div class="card">
-      <h2>每日數據</h2>
-      <p class="note">單位：%。</p>
       <div class="tw scroll" id="tb5"></div>
     </div>
     <div class="card">

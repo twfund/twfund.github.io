@@ -10,8 +10,12 @@ function chart(id, cfg, opt){
   const L = cfg.data.labels;
   if(L && /^\d{4}-\d\d-\d\d$/.test(L[0])){ const long = L[0] < Desk.monthsBack(L[L.length-1], 12), o = cfg.options = cfg.options || {}, s = o.scales = o.scales || {}; s.x = s.x || {};
     s.x.ticks = Object.assign({}, s.x.ticks, {callback(v){ const t = String(this.getLabelForValue(v)); return this.chart.width >= 480 || !/^\d{4}-\d\d-\d\d$/.test(t) ? t : long ? t.slice(0,7).replace('-','/') : t.slice(5).replace('-','/'); }}); }
+  // several lines over time: highest and lowest on each line, the latest figure at its end
+  const n = opt && opt.lines && L && L.length > 1 ? cfg.data.datasets.filter(q=>q.data.some(v=>v!=null)).length : 0;
+  if(n > 1){ const d = opt.lines.d; cfg.plugins = (cfg.plugins||[]).concat(marks(d)); opt = {...opt, lines:{name:q=>`${onPhone() ? short(q.label) : q.label} ${fN(q.data.filter(v=>v!=null).pop(), d)}`, full:q=>q.label, ...opt.lines}}; }
   return draw0(id, cfg, opt);
 }
+const short = t => /^0[12] (初級|次級)/.test(t) ? t.slice(3,5) : t;   // names at the line ends on a phone
 // a line of text above a chart, for what depends on the data shown
 function chartNote(id, text){ const box = $(id).closest('.qwrap') || $(id).closest('.chartbox'); let p = $(id+'-n'); if(!p){ p = document.createElement('p'); p.className = 'note'; p.id = id+'-n'; } if(p.nextElementSibling!==box) box.before(p); p.textContent = text; p.hidden = !text; }
 // long tables: the first ten rows, the rest on request
@@ -29,7 +33,7 @@ function band(k, day){ const s = Desk.monthsBack(day,12), v = D.days.map((d,i)=>
 const buttons = (id, L) => { $(id).innerHTML = L.map(([v,t])=>`<button type="button" data-v="${v}">${t||v}</button>`).join(''); };
 const pct = (k,t,f=p4) => ({k, t, u:'%', f});
 const xy = (rows, i, c, l) => ({label:l, data:rows.map(r=>r[i]), borderColor:css(c)});
-const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}, plugins:opt.name ? [marks(4)] : []}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
+const trend = (id, L, T, opt={}) => chart(id, {type:'line', data:{labels:T, datasets:L.map(x=>({label:x.t, data:T.map(d=>val(x.k,d)), borderColor:css(x.c)}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:4, unit:'%', head:'項目', ...opt}});
 // several lines: the highest and lowest of each line stand on the chart, the latest beside its name at the line end.
 // While one line is picked in the table beside the chart, the engine draws that line's own tags instead
 const marks = d => ({id:'marks', afterDatasetsDraw(ch){
@@ -55,9 +59,9 @@ const marks = d => ({id:'marks', afterDatasetsDraw(ch){
 const endName = (L, d) => ({name:q=>{ const v = q.data.filter(x=>x!=null).pop(), x = L.find(o=>o.t===q.label); return `${onPhone() ? x.n : x.t} ${fN(v,d)}`; }, full:q=>d===3 && onPhone() ? L.find(o=>o.t===q.label).n : q.label});   // monthly: short in the table as well
 // a table that stays closed until it is asked for
 function drawer(id, name, n, draw){
-  const el = $(id), card = el.closest('.card'), open = OPEN.has(id); let b = $(id+'-o');
+  const el = $(id), open = OPEN.has(id); let b = $(id+'-o');
   if(!b){ b = document.createElement('button'); b.type = 'button'; b.className = 'more fold'; b.id = id+'-o'; b.setAttribute('aria-controls', id); el.before(b); }
-  el.hidden = !open; card.classList.toggle('shut', !open); b.textContent = open ? `收合${name}` : `展開${name}（${n} 筆）`; b.setAttribute('aria-expanded', open);
+  el.hidden = !open; b.textContent = open ? `收合${name}` : `展開${name}（${n} 筆）`; b.setAttribute('aria-expanded', open);
   b.onclick = () => { if(open) OPEN.delete(id); else OPEN.add(id); drawer(id, name, n, draw); }; if(open) draw();
 }
 const kpi = (k, v, u, ch, vs) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}<span class="u">${u}</span></div><div class="d">${ch==null ? '' : `<span class="${ch.v>0?'up':ch.v<0?'down':''}">${ch.v>0?'▲':ch.v<0?'▼':'－'} ${ch.t}</span>　`}<span class="vs">${vs}</span></div></div>`;
@@ -105,7 +109,7 @@ buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2k', Object.keys(LK).map(k=>[
 const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
 const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${a} 漲跌 bp`;   // a phone has the months in the line above the chart
    };
-const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}, plugins:o.name ? [marks(3)] : []}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
+const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
 function t2(){
   seg('seg2', SEL2, t2); const T = Desk.trendDays(); trend('c2', L2.filter(x=>SEL2.has(x.k)), T, endName(L2, 4));
   drawer('tb2', '每日數據', T.length, ()=>table($('tb2'), [{k:'d',t:'日期',l:1},pct('on','隔夜拆款'),{k:'ch',t:'漲跌',u:'bp',f:v=>fChg(v,2)},pct('w1','1 週拆款'),pct('w2','2 週拆款'),pct('s10','TAIBIR 02 10 天'),pct('s30','30 天'),pct('s90','90 天'),pct('s180','180 天'),pct('cd28','央行 28 天存單',v=>fN(v,3))],
@@ -140,7 +144,7 @@ function t3(){
   chart('c3q', {type:'line', data:{labels:QTn.map(t=>t+'天'), datasets:R.map(x=>({label:x.q.h, data:QTn.map(t=>x.r[D.QT.indexOf(t)+1]), borderColor:css(HC[x.q.h]), spanGaps:true}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {dots:true}); 
   $('n3r').textContent = '圖為上表各家牌告的期限比較；沒有報價的天期直接連線。';
   const H = quoteTrend('c3h', qOf('TWD',Q3).find(q=>q.h==='華票'), SELH, T); $('n3h').textContent = Q3==='bill_rp' ? '華票沒有票券 RP 牌告，請在上一張卡片選其他項目。' : `項目：${QN[Q3]}（隨上一張卡片切換）。華票網站只提供最近約 19 天，自 2026-11-30 起逐日累積。${H.length ? '' : '這段期間沒有資料。'}`;
-  const M = mmRows(); monthLine('c3r', [{i:7,t:'公債附條件 1–30 天',c:'--s1'},{i:8,t:'公債附條件 31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
+  const M = mmRows(); monthLine('c3r', [{i:7,t:'1–30 天',c:'--s1'},{i:8,t:'31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
   table($('tb3r'), [{k:'0',t:'日期',l:1},{k:'1',t:'天期',l:1,f:v=>v+'天'},pct('4','附條件利率'),{k:'5',t:'附條件金額',u:'億',f:v=>v==null ? '–' : f2(v/100)}], D.tbrp.filter(r=>r[4]!=null).slice().reverse().map(r=>({...r})), {noSort:true, empty:'尚無成交'});
   const n = D.nq['土銀|TWD'], o = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','1年']; $('n3n').innerHTML = n ? `<b>牌告</b>利率，${n.date} 讀取。單位：%。` : ''; if(n) table($('tb3n'), [{k:'0',t:'存期',l:1},pct('1','牌告利率',v=>fN(v,3))], n.r.slice().sort((a,b)=>o.indexOf(a[0])-o.indexOf(b[0])).map(r=>({...r})), {noSort:true});
 }
@@ -172,7 +176,7 @@ function usdDep(el, day){ table($(el), [{k:'b',t:'銀行',l:1,fx:1}].concat(D.FT
 function t5(){
   seg('seg5', SEL5, t5); seg('seg5q', Q5, v=>{ Q5 = v; t5(); }); seg('seg5b', B5, v=>{ B5 = v; t5(); }); seg('seg5h', H5, t5); seg('seg5i', SELI, t5); const T = Desk.trendDays(), day = Desk.day(), last = D.days[D.days.length-1];
   trend('c5', L5.filter(x=>SEL5.has(x.k)), T);
-  table($('tb5'), [{k:'d',t:'日期',l:1}].concat(XK.map((k,i)=>({k, t:D.TX[i], g:'TAIFX3', f:v=>fN(v,2)})), {k:'sofr',t:'SOFR',f:v=>fN(v,2)}), T.map(d=>{ const o = {d, sofr:val('sofr',d)}; XK.forEach(k=>o[k] = val(k,d)); return o; }), {sort:'d'});
+  drawer('tb5', '每日數據', T.length, ()=>table($('tb5'), [{k:'d',t:'日期',l:1}].concat(XK.map((k,i)=>({k, t:D.TX[i], g:'TAIFX3', f:v=>fN(v,2)})), {k:'sofr',t:'SOFR',f:v=>fN(v,2)}), T.map(d=>{ const o = {d, sofr:val('sofr',d)}; XK.forEach(k=>o[k] = val(k,d)); return o; }), {sort:'d'}));
   quoteTable('tb5q','n5q','USD',Q5); { const q = qOf('USD','bond_rp').find(x=>x.h===B5), L = quoteTrend('c5h', q, H5, T);
     $('n5h').textContent = (B5==='華票' ? '華票網站提供最近 1 年，之後逐日累積。' : `國票網站只顯示當下牌告，沒有歷史；自 ${q ? q.d[0][0] : '–'} 起逐日累積，以抓取日表示。`)+(L.length ? L.length===1 ? '目前只有 1 天，圖上是單一點。' : '' : '這段期間沒有資料。'); }
   { const all = D.days.filter(d=>d<=day && val('i90',d)!=null), e = all[all.length-1], I = T.filter(d=>d<=e); chartNote('c5i', I.length > 1 ? `資料到 ${e}。${SELI.has('10') ? '10 天期會把匯率的小誤差放大，每天跳動很大，請勿看單日數字。' : ''}` : e ? `所選區間還沒有資料，最近一筆是 ${e}，請選較長的區間。` : '這個日期以前沒有資料。');
