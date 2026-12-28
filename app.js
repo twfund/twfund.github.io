@@ -105,10 +105,11 @@ const step = (rows, i) => D.days.map(d=>{ let v = null; for(const r of rows){ if
 if(D.days.length){ const less = (a,b) => S[a].map((v,i)=>v==null || S[b][i]==null ? null : v-S[b][i]); S.gapps = less('p30','s30'); S.gapus = less('x2','s30'); S.net = less('due','iss'); S.cd28 = step(D.cdrate, 2); const a = D.ncda.filter(r=>r[0]==='364').map(r=>[r[1], r[4]]).sort((x,y)=>x[0]<y[0]?-1:1); S.n364 = D.days.map(()=>null); a.forEach(([d,v])=>{ if(IX[d]!=null) S.n364[IX[d]] = v; }); }
 const L2 = [{k:'on',t:'隔夜拆款',n:'隔夜',c:'--s1'},{k:'w1',t:'1 週拆款',n:'1 週',c:'--c-mkt-o'},{k:'s30',t:'TAIBIR 02 30 天',n:'30 天',c:'--s2'},{k:'s90',t:'TAIBIR 02 90 天',n:'90 天',c:'--s3'},{k:'cd28',t:'央行 28 天存單',n:'存單',c:'--s4'}], SEL2 = new Set(['on','s30','s90','cd28']);
 // monthly averages: a kind first, then the tenors of that kind
-const LK = {'比較':[{i:1,t:'拆款',n:'拆款',c:'--s1'},{i:3,t:'商業本票 1–30 天',n:'本票',c:'--s2'},{i:5,t:'定存單 1–90 天',n:'存單',c:'--s3'},{i:7,t:'公債附條件 1–30 天',n:'附條件',c:'--s4'}],
-  '商業本票':[{i:2,t:'發行 1–30 天',n:'發行 30 天',c:'--s1'},{i:3,t:'次級 1–30 天',n:'次級 30 天',c:'--s2'},{i:4,t:'次級 31–90 天',n:'次級 90 天',c:'--s3'}],
-  '可轉讓定存單':[{i:5,t:'1–90 天',n:'90 天',c:'--s2'},{i:6,t:'91–180 天',n:'180 天',c:'--s3'}], '公債附條件':[{i:7,t:'1–30 天',n:'30 天',c:'--s2'},{i:8,t:'31–90 天',n:'90 天',c:'--s3'}]};
-const SELM = Object.fromEntries(Object.entries(LK).map(([k,L])=>[k, new Set(L.map(x=>String(x.i)))])); let KM = '比較';
+// several kinds at a time: one colour for each kind, its longer tenor dashed
+const LK = {'拆款':[{i:1,t:'拆款',n:'拆款',c:'--s1'}],
+  '商業本票':[{i:2,t:'本票發行 1–30 天',n:'本票發行 30',c:'--c-iss'},{i:3,t:'本票次級 1–30 天',n:'本票次級 30',c:'--s2'},{i:4,t:'本票次級 31–90 天',n:'本票次級 90',c:'--s2',dash:1}],
+  '可轉讓定存單':[{i:5,t:'定存單 1–90 天',n:'存單 90',c:'--s3'},{i:6,t:'定存單 91–180 天',n:'存單 180',c:'--s3',dash:1}], '公債附條件':[{i:7,t:'附條件 1–30 天',n:'附條件 30',c:'--s4'},{i:8,t:'附條件 31–90 天',n:'附條件 90',c:'--s4',dash:1}]};
+const KM = new Set(Object.keys(LK)), SELM = new Set(['1','3','5','7']);   // kinds shown; tenors picked, also of kinds that are off at the moment
 buttons('seg2', L2.map(x=>[x.k,x.t])); buttons('seg2k', Object.keys(LK).map(k=>[k]));
 const mmRows = () => { const T = Desk.rangeDays(), one = T.length < 200, a = (one ? Desk.monthsBack(Desk.day(),36) : T[0]).slice(0,7), b = Desk.day().slice(0,7); return D.mm.filter(r=>r[0]>=a && r[0]<=b); };
 // monthly rows [month, ...] of the months the chosen range touches; the current month comes out weeks later, so a short range shows the latest one there is
@@ -116,7 +117,7 @@ const inRange = all => { const R = Desk.rangeDays(), m = d => d.slice(0,7), upTo
   return {rows, note: !n ? '這段期間沒有資料。' : !hit.length ? `所選區間的月份還沒公布，改顯示最近一個月：${rows[0][0]}。` : n===1 ? `月資料，${rows[0][0]}。` : `月資料，${rows[0][0]} 至 ${rows[n-1][0]}。`}; };
 const span = (id, rows) => { const n = rows.length; if(!n) return chartNote(id, '這段期間沒有資料。'); const a = rows[0][0], b = rows[n-1][0]; chartNote(id, `月資料，${a} 至 ${b}${Desk.rangeDays().length < 200 ? '；所選區間較短時仍列出近 3 年' : ''}。`); const h = $(id).closest('.qgrid') && $(id).closest('.qgrid').querySelector('.qtab th:nth-child(3)'); if(h) h.textContent = onPhone() ? '漲跌 bp' : `自 ${a} 漲跌 bp`;   // a phone has the months in the line above the chart
    };
-const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>xy(rows, x.i, x.c, x.t))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
+const monthLine = (id, L, rows, o={}) => { chart(id, {type:'line', data:{labels:rows.map(r=>r[0]), datasets:L.map(x=>({...xy(rows, x.i, x.c, x.t), ...(x.dash ? {borderDash:[5,4]} : {})}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'項目', ...o}}); span(id, rows); };
 // rates that change a few times a year: the chart has its own length, or follows the range of the page
 const LONG = [['r','依上方區間'],['5','近 5 年'],['10','近 10 年'],['all','全部']], CP = {'1月':'--c-mkt-o','3月':'--c-iss','6月':'--s4','9月':'--muted','1年':'--s1','2年':'--s2','3年':'--s3'}, SELP = new Set(['1年','2年','3年']); let KP = '固定', RP = '5', RF = '5';
 buttons('seg2pt', Object.keys(CP).map(t=>[t,t==='1月'||t==='3月'||t==='6月'||t==='9月' ? t.replace('月',' 個月') : t.replace('年',' 年')])); buttons('seg2pk', [['固定','固定利率'],['機動','機動利率']]); buttons('seg2pr', LONG); buttons('seg5r', LONG);
@@ -141,8 +142,11 @@ function t2(){
   seg('seg2', SEL2, t2); const T = Desk.trendDays(); trend('c2', L2.filter(x=>SEL2.has(x.k)), T, endName(L2, 4));
   drawer('tb2', '每日數據', T.length, ()=>table($('tb2'), [{k:'d',t:'日期',l:1},pct('on','隔夜拆款'),{k:'ch',t:'漲跌',u:'bp',f:v=>fChg(v,2)},pct('w1','1 週拆款'),pct('w2','2 週拆款'),pct('s10','TAIBIR 02 10 天'),pct('s30','30 天'),pct('s90','90 天'),pct('s180','180 天'),pct('cd28','央行 28 天存單',v=>fN(v,3))],
     T.map(d=>{ const o = {d}; for(const k of ['on','w1','w2','s10','s30','s90','s180','cd28']) o[k] = val(k,d); const i = IX[d]; o.ch = i>0 && o.on!=null && S.on[i-1]!=null ? toBp(o.on-S.on[i-1]) : null; return o; }), {sort:'d'}));
-  const M = mmRows(), LM = LK[KM]; seg('seg2k', KM, v=>{ KM = v; t2(); }); buttons('seg2m', LM.map(x=>[x.i,x.t])); seg('seg2m', SELM[KM], t2);
-  monthLine('c2m', LM.filter(x=>SELM[KM].has(String(x.i))), M, endName(LM, 3));
+  // a kind that is switched on always brings a line: its first tenor when none of its own is picked
+  seg('seg2k', KM, t2); KM.forEach(k=>{ if(!LK[k].some(x=>SELM.has(String(x.i)))) SELM.add(String(LK[k][0].i)); });
+  const M = mmRows(), LM = Object.keys(LK).filter(k=>KM.has(k)).flatMap(k=>LK[k]), VM = new Set(LM.map(x=>String(x.i)).filter(i=>SELM.has(i)));
+  buttons('seg2m', LM.map(x=>[x.i,x.t])); seg('seg2m', VM, ()=>{ LM.forEach(x=>{ const i = String(x.i); if(VM.has(i)) SELM.add(i); else SELM.delete(i); }); Object.keys(LK).forEach(k=>{ if(KM.has(k) && !LK[k].some(x=>SELM.has(String(x.i)))) KM.delete(k); }); t2(); });
+  monthLine('c2m', LM.filter(x=>VM.has(String(x.i))), M, endName(LM, 3));
   const N3 = v=>fN(v,3); drawer('tb2m', '月平均數據', M.length, ()=>table($('tb2m'), [{k:'d',t:'月份',l:1},pct('1','拆款',N3),{k:'2',t:'1–30 天發行',g:'商業本票',u:'%',f:N3},{k:'3',t:'1–30 天次級',g:'商業本票',u:'%',f:N3},{k:'4',t:'31–90 天次級',g:'商業本票',u:'%',f:N3},{k:'5',t:'1–90 天',g:'可轉讓定存單',u:'%',f:N3},{k:'6',t:'91–180 天',g:'可轉讓定存單',u:'%',f:N3},{k:'7',t:'1–30 天',g:'公債附條件',u:'%',f:N3},{k:'8',t:'31–90 天',g:'公債附條件',u:'%',f:N3}], M.map(r=>{ const o = {d:r[0]}; r.forEach((v,i)=>{ if(i) o[i] = v; }); return o; }), {sort:'d'}));
   const last = (rows,n) => rows.slice().reverse().slice(0,n);
   table($('tb2c'), [{k:'0',t:'生效日',l:1},pct('1','7 天',N3),pct('2','28 天',N3),pct('3','91 天',N3),pct('4','182 天',N3)], last(D.cdrate,12).map(r=>({...r})), {noSort:true});

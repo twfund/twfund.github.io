@@ -162,8 +162,8 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
     </div>
     <div class="card">
       <h2>月平均利率（%）</h2>
-      <div class="seg" id="seg2k" role="group" aria-label="利率類別"></div>
-      <p class="note">央行「貨幣市場利率」，為成交加權平均，每月公布一次。先選類別，再選天期（可複選）；「比較」是各類別較短天期的對照。</p>
+      <div class="seg" id="seg2k" role="group" aria-label="利率類別（可複選）"></div>
+      <p class="note">央行「貨幣市場利率」，為成交加權平均，每月公布一次。類別和天期都可複選；同一類別較長的天期以虛線表示。</p>
       <div class="seg" id="seg2m" role="group" aria-label="天期（可複選）"></div>
       <div class="chartbox"><canvas id="c2m"></canvas></div>
       <div class="tw scroll" id="tb2m"></div>
@@ -450,7 +450,7 @@ button.fold::before{margin:0 5px 0 2px} button.fold[aria-expanded="true"]::befor
 </main>
 <script src="data/data.js"></script>
 <script src="desk.js?v=83480a96"></script>
-<script src="app.js?v=ead40399"></script>
+<script src="app.js?v=c7ff1251"></script>
 <script>{ const b = document.getElementById('boot'); if(b) b.remove(); }</script>
 </body>
 </html>
