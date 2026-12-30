@@ -169,17 +169,16 @@ function quoteTable(el, noteEl, c, item, opt={}){
 }
 const SELT = new Set(['p','s']); buttons('seg3s', [['p','TAIBIR 01 初級'],['s','TAIBIR 02 次級']]);
 const SEL3 = new Set(['30']), C3 = {'10':'--c-mkt-o','30':'--s1','60':'--c-iss','90':'--s2','180':'--s3','360':'--s4'};
-let Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
-buttons('seg3t', ['10','30','60','90','180','360'].map(t=>[t,t+'天'])); buttons('seg3q', ['pri_cp2','bill_buy','bill_sell','bill_rp','bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg3h', Object.keys(HT).map(t=>[t,t+'天']));
-// dollar quotes of one or more houses, every tenor. Colour: the tenor (in-between ones dashed); with two houses the second is dotted
+let Q3 = 'bond_rp', SELH = new Set(['10','30','90','180']), B3 = new Set(['華票','國票']); const HT = {'10':'--c-mkt-o','30':'--s1','90':'--s2','180':'--s3','360':'--s4'};
+buttons('seg3t', ['10','30','60','90','180','360'].map(t=>[t,t+'天'])); buttons('seg3q', ['pri_cp2','bill_buy','bill_sell','bill_rp','bond_rp','bond_rs'].map(k=>[k,QN[k]])); buttons('seg3h', Object.keys(HT).map(t=>[t,t+'天'])); buttons('seg3hh', ['華票','國票'].map(h=>[h,h]));
+// quotes of one or more houses, every tenor. Colour: the tenor (in-between ones dashed); with two houses the second is dotted
 const HU = {'10':['--c-mkt-o'],'20':['--c-mkt-o',1],'30':['--s1'],'60':['--c-iss'],'90':['--s2'],'120':['--s2',1],'150':['--s3',1],'180':['--s3'],'270':['--s4',1],'360':['--s4']}, H2 = ['華票','國票'];
-function usdTrend(id, item, houses, sel, T){
-  const end = T[T.length-1], newest = end===D.days[D.days.length-1], many = houses.length > 1, Q = houses.map(h=>{ const q = qOf('USD', item).find(x=>x.h===h); return {h, q, L:(q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end))}; });
+function houseTrend(id, ccy, item, houses, sel, T){
+  const end = T[T.length-1], newest = end===D.days[D.days.length-1], many = houses.length > 1, Q = houses.map(h=>{ const q = qOf(ccy, item).find(x=>x.h===h); return {h, q, L:(q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end))}; });
   const days = [...new Set(Q.flatMap(x=>x.L.map(r=>r[0])))].sort();
   chart(id, {type:'line', data:{labels:days, datasets:Q.flatMap(({h,L})=>{ const o = Object.fromEntries(L.map(r=>[r[0],r])), dot = many && h===H2[1]; return !L.length ? [] : Object.keys(HU).filter(t=>sel.has(t)).map(t=>{ const k = D.QT.indexOf(t)+1, dash = dot ? HU[t][1] ? [8,3,2,3] : [.5,4] : HU[t][1] ? [5,4] : null; return {label:(many ? h+' ' : '')+t+'天', data:days.map(d=>o[d] ? o[d][k] : null), borderColor:css(HU[t][0]), spanGaps:true, ...(dash ? {borderDash:dash} : {}), ...(dot ? {borderCapStyle:'round'} : {})}; }).filter(x=>x.data.some(v=>v!=null)); })}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}});
   return Q;
 }
-const quoteTrend = (id, q, sel, T) => { const end = T[T.length-1], newest = end===D.days[D.days.length-1], L = (q ? q.d : []).filter(r=>r[0]>=T[0] && (newest || r[0]<=end)); chart(id, {type:'line', data:{labels:L.map(r=>r[0]), datasets:Object.keys(HT).filter(t=>sel.has(t)).map(t=>xy(L, D.QT.indexOf(t)+1, HT[t], t+'天'))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:3, unit:'%', head:'天期'}}); return L; };
 // Mega Bills' quotes for TAIBIR: [day, time, first issue x 9, buying x 9, selling x 9]
 const MB = {pri:['初級',2], buy:['次級買入',11], sell:['次級賣出',20], mid:['次級中價',0]}, SELB = new Set(['10','30','90','180']); let KB = 'pri';
 const mbv = (r, k, i) => k==='mid' ? (r[11+i]==null || r[20+i]==null ? null : (r[11+i]+r[20+i])/2) : r[MB[k][1]+i];
@@ -192,7 +191,7 @@ function mbCard(T, day){
   if(!few) chart('c3b', {type:'line', data:{labels:G.map(x=>x[0]), datasets:Object.keys(HT).filter(t=>SELB.has(t)).map(t=>({label:t+'天', data:G.map(x=>mbv(x, KB, TT.indexOf(t))), borderColor:css(HT[t])}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {lines:{d:KB==='mid' ? 4 : 3, unit:'%', head:'天期'}});
 }
 function t3(){
-  seg('seg3t', SEL3, t3); seg('seg3s', SELT, t3); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); const T = Desk.trendDays(), day = Desk.day();
+  seg('seg3t', SEL3, t3); seg('seg3s', SELT, t3); seg('seg3q', Q3, v=>{ Q3 = v; t3(); }); seg('seg3h', SELH, t3); seg('seg3hh', B3, t3); const T = Desk.trendDays(), day = Desk.day();
   // one tenor: a colour for each market; several: a colour for each tenor, and 02 dashed when both markets are shown
   const Z = Object.keys(C3).filter(t=>SEL3.has(t)), many = Z.length > 1, two = SELT.size > 1;
   trend('c3', Z.flatMap(t=>[{k:'p'+t, t:many ? `01 ${t}天` : `01 初級 ${t}天`, c:many ? C3[t] : '--s1'},{k:'s'+t, t:many ? `02 ${t}天` : `02 次級 ${t}天`, c:many ? C3[t] : '--s2', dash:many && two}]).filter(x=>SELT.has(x.k[0])), T);
@@ -203,7 +202,9 @@ function t3(){
   const {R, T:QTn} = quoteTable('tb3q','n3q','TWD',Q3);
   chart('c3q', {type:'line', data:{labels:QTn.map(t=>t+'天'), datasets:R.map(x=>({label:x.q.h, data:QTn.map(t=>x.r[D.QT.indexOf(t)+1]), borderColor:css(HC[x.q.h]), spanGaps:true}))}, options:{scales:{y:{ticks:{color:muted()}}}}}, {dots:true}); 
   $('n3r').textContent = '圖為上表各家牌告的期限比較；沒有報價的天期直接連線。';
-  const H = quoteTrend('c3h', qOf('TWD',Q3).find(q=>q.h==='華票'), SELH, T); $('n3h').textContent = Q3==='bill_rp' ? '華票沒有票券 RP 牌告，請在上一張卡片選其他項目。' : `項目：${QN[Q3]}（隨上一張卡片切換）。華票網站只提供最近約 19 天，自 2026-11-30 起逐日累積。${H.length ? '' : '這段期間沒有資料。'}`;
+  { const H = H2.filter(h=>B3.has(h)), Q = houseTrend('c3h', 'TWD', Q3, H, SELH, T), none = Q.every(x=>!x.L.length); $('c3h').closest('.chartbox').hidden = none;
+    const no = Q.filter(x=>!x.q).map(x=>x.h), has = Q.filter(x=>x.q);
+    $('n3h').textContent = `項目：${QN[Q3]}（隨上一張卡片切換）。`+(no.length ? `${no.join('、')}沒有這個項目的牌告${has.length ? '。' : '，請在上一張卡片選其他項目。'}` : '')+has.map(({h,q,L})=>(h==='華票' ? `華票自 ${q.d[0][0]} 起逐日累積。` : `國票網站只顯示當下牌告，自 ${q.d[0][0]} 起逐日累積，以抓取日表示。`)+(!L.length ? `${h}在這段期間沒有資料。` : L.length===1 ? `${h}在這段期間只有 1 天，圖上是單一點。` : '')).join('')+(has.length > 1 && !none ? '顏色代表天期，國票以點線表示。' : ''); }
   const M = inRange(D.mm); monthLine('c3r', [{i:7,t:'1–30 天',c:'--s1'},{i:8,t:'31–90 天',c:'--s2'}], M); monthLine('c3n', [{i:5,t:'1–90 天',c:'--s1'},{i:6,t:'91–180 天',c:'--s2'}], M);
   table($('tb3r'), [{k:'0',t:'日期',l:1},{k:'1',t:'天期',l:1,f:v=>v+'天'},pct('4','附條件利率'),{k:'5',t:'附條件金額',u:'億',f:v=>v==null ? '–' : f2(v/100)}], D.tbrp.filter(r=>r[4]!=null).slice().reverse().map(r=>({...r})), {noSort:true, empty:'尚無成交'});
 }
@@ -244,7 +245,7 @@ function t5(){
   seg('seg5', SEL5, t5); seg('seg5q', Q5, v=>{ Q5 = v; t5(); }); seg('seg5h', H5, t5); seg('seg5i', SELI, t5); const T = Desk.trendDays(), day = Desk.day(), last = D.days[D.days.length-1];
   trend('c5', L5.filter(x=>SEL5.has(x.k)), T);
   drawer('tb5', '每日數據', T.length, ()=>table($('tb5'), [{k:'d',t:'日期',l:1}].concat(XK.map((k,i)=>({k, t:D.TX[i], g:'TAIFX3', f:v=>fN(v,2)})), {k:'sofr',t:'SOFR',f:v=>fN(v,2)}), T.map(d=>{ const o = {d, sofr:val('sofr',d)}; XK.forEach(k=>o[k] = val(k,d)); return o; }), {sort:'d'}));
-  quoteTable('tb5q','n5q','USD',Q5,{rowClass:r=>B5.has(r.h) ? 'sel' : '', onClick:r=>{ if(!B5.has(r.h)) B5.add(r.h); else if(B5.size > 1) B5.delete(r.h); t5(); }}); { const H = H2.filter(h=>B5.has(h)), Q = usdTrend('c5h', Q5, H, H5, T);
+  quoteTable('tb5q','n5q','USD',Q5,{rowClass:r=>B5.has(r.h) ? 'sel' : '', onClick:r=>{ if(!B5.has(r.h)) B5.add(r.h); else if(B5.size > 1) B5.delete(r.h); t5(); }}); { const H = H2.filter(h=>B5.has(h)), Q = houseTrend('c5h', 'USD', Q5, H, H5, T);
     $('h5h').textContent = `${H.join('、')} 美元${QN[Q5]} 牌告走勢（%）`;
     $('n5h').textContent = Q.map(({h,q,L})=>(h==='華票' ? '華票網站提供最近 1 年，之後逐日累積。' : `國票網站只顯示當下牌告，自 ${q ? q.d[0][0] : '–'} 起逐日累積，以抓取日表示。`)+(!L.length ? `${h}在這段期間沒有資料。` : L.length===1 ? `${h}目前只有 1 天，圖上是單一點。` : '')).join('')+(H.length > 1 ? '顏色代表天期，國票以點線表示。' : ''); }
   { const all = D.days.filter(d=>d<=day && val('i90',d)!=null), e = all[all.length-1], K = T.filter(d=>d<=e), old = K.length < 2, I = old ? all.slice(-Math.max(T.length, 2)) : K; // the forward rates come out weeks late: a short range shows the latest stretch there is
